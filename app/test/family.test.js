@@ -83,10 +83,17 @@ describe('starting a family group', () => {
     expect(t).toContain(`href="/family/g/${gid}">Done: go to our recipe book`);
     // Done leads to the family home, which links back to people and settings.
     const home = await (await get(`/family/g/${gid}`, cookie)).text();
-    expect(home).toContain('<h1>Hartley Family Recipes</h1>');
-    expect(home).toContain('Hello, Dave.');
+    expect(home).toContain('<b>Hartley Family</b><span>Recipes</span>');
+    expect(home).toContain('Everything we love to cook');
+    expect(home).toContain('No recipes yet');
     expect(home).toContain(`href="/family/g/${gid}/people"`);
-    expect(home).toContain('aria-current="page">Recipe book');
+    expect(home).toContain('/family.css');
+    // The other tabs are there, with a coming-soon page each.
+    for (const tab of ['favourites', 'list', 'deals', 'add']) {
+      const r = await get(`/family/g/${gid}/${tab}`, cookie);
+      expect(r.status).toBe(200);
+      expect(await r.text()).toContain('Coming soon');
+    }
     // My family goes straight to the home when you're in one group.
     expect((await get('/family', cookie)).headers.get('Location')).toBe(`/family/g/${gid}`);
     // Signing in again with no particular page lands on the family, not the producer pages.
@@ -98,6 +105,7 @@ describe('starting a family group', () => {
     const { cookie } = await signIn('nosy@example.com');
     expect((await get(`/family/g/${gid}`, cookie)).status).toBe(404);
     expect((await get(`/family/g/${gid}/people`, cookie)).status).toBe(404);
+    expect((await get(`/family/g/${gid}/list`, cookie)).status).toBe(404);
     expect((await post(`/family/g/${gid}/invite`, { invite_name: 'X', invite_email: 'x@example.com' }, cookie)).status).toBe(404);
     expect((await post(`/family/g/${gid}/delete`, { confirm: 'yes' }, cookie)).status).toBe(404);
   });
@@ -123,7 +131,7 @@ describe('invitations', () => {
     expect(r.status).toBe(403);
 
     const priya = await join('priya@example.com', token, 'Priya');
-    expect(await (await get(`/family/g/${gid}?done=joined`, priya)).text()).toContain('Welcome to Shah Family Recipes');
+    expect(await (await get(`/family/g/${gid}?done=joined`, priya)).text()).toContain('Welcome to Shah Family Recipes, Priya.');
     const t = await (await get(`/family/g/${gid}/people`, priya)).text();
     expect(t).toContain('Priya</b> (you)');
     expect(t).not.toContain('Invite someone'); // members can't invite

@@ -193,17 +193,16 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
   const base = `/family/g/${groupId}`;
   const setup = url?.searchParams.get('done') === 'started';
   const done = html`<a class="btn btn-green" href="${base}">Done: go to our recipe book</a>`;
-  return page(env, {
-    title: `People and settings: ${title}`,
-    user,
+  return famPage(env, user, me, {
+    title: 'Family',
+    active: 'family',
     status: errors.length ? 400 : status,
-    body: html`<div class="dash">
-      ${familyTabs(base, 'people')}
+    body: html`<div class="wrap pagehead dash">
       ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
-      <h1>${setup ? 'Now invite your family' : 'People and settings'}</h1>
+      <h1>${setup ? 'Now invite your family' : 'Our family'}</h1>
       <p class="sub">${setup
         ? html`${title} is ready. Invite as many people as you like now, or later from here. When you're finished, press Done.`
-        : html`${title}. You're ${me.display_name}${admin ? ', an admin' : ''}.`}</p>
+        : html`Who's in ${title}${admin ? ', and the family settings' : ''}. You're ${me.display_name}${admin ? ', an admin' : ''}.`}</p>
       ${setup ? html`<p>${done}</p>` : ''}
       ${errorList(errors)}
 
@@ -287,50 +286,130 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
 }
 
 
-const familyTabs = (base, current) => html`<nav class="tabs" aria-label="Family">
-  <a href="${base}" ${current === 'home' ? raw('aria-current="page"') : ''}>Recipe book</a>
-  <a href="${base}/people" ${current === 'people' ? raw('aria-current="page"') : ''}>People and settings</a>
-</nav>`;
+// ---------- family look (same as the demo and the Lewis family site) ----------
 
-// The family's home: where "Done" and "My family" lead. Recipes, list and deals arrive in the next steps.
+const COLOURS = ['#E0301E', '#1F7A4D', '#2F6FDB', '#8A4FBF', '#B4580F', '#1E2A4A'];
+function avatar(name) {
+  const words = String(name).trim().split(/\s+/);
+  const initials = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0][0]).toUpperCase();
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return html`<span class="av av-${h % COLOURS.length}" aria-hidden="true">${initials}</span>`;
+}
+
+const NAV = [
+  ['', 'All recipes', 'home', '🏠', 'Home'],
+  ['/favourites', 'Favourites', 'favs', '❤️', 'Favourites'],
+  ['/list', 'Shopping list', 'list', '🛒', 'List'],
+  ['/deals', 'Local deals', 'deals', '🏷️', 'Deals'],
+  ['/people', 'Family', 'family', '👪', 'Family'],
+];
+
+// Page shell for everything inside a family: the family's own header, tabs, person menu and footer.
+async function famPage(env, user, me, { title, active = '', body, status = 200 }) {
+  const base = `/family/g/${me.id}`;
+  const groups = await groupsFor(env, user.id);
+  const current = (key) => (active === key ? raw('aria-current="page" class="on"') : '');
+  const header = html`<header class="site fam">
+    <div class="wrap">
+      <a href="${base}" class="famlogo"><b>${me.name} Family</b><span>Recipes</span></a>
+      <nav class="main" aria-label="${me.name} Family Recipes">
+        ${NAV.map(([href, label, key]) => html`<a href="${base}${href}" ${current(key)}>${label}</a>`)}
+      </nav>
+      <div class="spacer"></div>
+      <details class="who">
+        <summary>${avatar(me.display_name)}<span class="nm">${me.display_name}</span><span class="sr-only"> – your menu</span></summary>
+        <div class="whomenu">
+          <p class="whoami">Signed in as ${user.email}</p>
+          ${groups.length > 1 ? html`<p class="whohead">Switch family</p><ul>${groups.map((g) => html`<li><a href="/family/g/${g.id}" ${g.id === me.id ? raw('aria-current="page"') : ''}>${bookTitle(g.name)}</a></li>`)}</ul>` : ''}
+          <ul>
+            <li><a href="${base}/people">People and settings</a></li>
+            ${groups.length < MAX_GROUPS_PER_PERSON ? html`<li><a href="/family/new">Start another family</a></li>` : ''}
+            ${user.is_producer ? html`<li><a href="/producer">My producer listing</a></li>` : ''}
+            ${user.role === 'owner' || user.role === 'moderator' ? html`<li><a href="/admin">Admin</a></li>` : ''}
+          </ul>
+          <form method="post" action="/signout"><button class="btn btn-ghost btn-sm" type="submit">Sign out</button></form>
+        </div>
+      </details>
+      <a href="${base}/add" class="btn btn-red addbtn" ${current('add')}>+<span class="long"> Add a recipe</span></a>
+    </div>
+  </header>`;
+  const footer = html`<footer class="site fam">
+    <div class="wrap">
+      <span>${bookTitle(me.name)}. Just for us. · Powered by <b>Roots &amp; Pantry</b></span>
+      <span><a href="/producers">Local producers</a> · <a href="${env.SITE_URL}/privacy-and-terms/">Privacy &amp; terms</a> · <a href="${env.SITE_URL}/accessibility/">Accessibility</a> · <a href="/contact">Contact</a></span>
+    </div>
+  </footer>`;
+  const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
+    ${NAV.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}</a>`)}
+  </nav>`;
+  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: raw('<link rel="stylesheet" href="/family.css" />'), header, footer, after: tabbar });
+}
+
+const PLACEHOLDER_SNAPS = [
+  ['🍕', 'Pizza night', 'c1 t1'],
+  ['🍲', 'Soup after a wet walk', 'c2 t2'],
+  ['🍰', "Nana's sponge", 'c3 t3'],
+  ['🥩', "Sunday's roast", 'c4 t4'],
+];
+const blankSnap = ([icon, caption, cls]) => html`<figure class="snap ${cls}"><div class="blank"><span aria-hidden="true">${icon}</span></div><figcaption>${caption}</figcaption></figure>`;
+
+// The family's home: the recipe book. Recipes arrive in the next step, so for now it's the demo's "no recipes yet" state.
 export async function familyHomePage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const [members, invites] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId)]);
+  const members = await membersOf(env, groupId);
   const base = `/family/g/${groupId}`;
-  const title = bookTitle(me.name);
-  const flash = { joined: `Welcome to ${title}.` }[url?.searchParams.get('done')];
-  const others = members.filter((m) => m.user_id !== user.id).map((m) => m.display_name);
-  return page(env, {
+  const flash = { joined: `Welcome to ${bookTitle(me.name)}, ${me.display_name}.` }[url?.searchParams.get('done')];
+  const alone = members.length === 1;
+  return famPage(env, user, me, {
+    active: 'home',
+    body: html`
+      ${flash ? html`<div class="wrap"><div class="flash" role="status">${flash}</div></div>` : ''}
+      <section class="hero">
+        <div class="wrap">
+          <div>
+            <h1>Everything we love to cook, <span class="l2">all in one place.</span></h1>
+            <p class="lead">Our shared recipe book. Spot a recipe online, share it here, and the whole family can find it.</p>
+            <form class="search" role="search" method="get" action="${base}">
+              <label class="sr-only" for="q">Search recipes or ingredients</label>
+              <input type="search" name="q" id="q" placeholder="Search recipes or ingredients" autocomplete="off" maxlength="80" value="${url?.searchParams.get('q') || ''}" />
+              <button class="btn btn-red" type="submit">Search</button>
+            </form>
+          </div>
+          <div class="collage" aria-hidden="true">${PLACEHOLDER_SNAPS.map(blankSnap)}</div>
+        </div>
+      </section>
+      <section class="block">
+        <div class="wrap empty">
+          ${blankSnap(['🍳', 'Your first recipe', 'tilt-l'])}
+          <p>${url?.searchParams.get('q') ? 'No recipes match that yet. ' : ''}No recipes yet. Share the first one and it'll appear here.</p>
+          <a class="btn btn-red" href="${base}/add">+ Add the first recipe</a>
+          ${alone && me.role === 'admin' ? html`<p class="nudge">Cooking's better together. <a href="${base}/people">Invite your family</a> so they can add theirs too.</p>` : ''}
+        </div>
+      </section>`,
+  });
+}
+
+const COMING = {
+  favs: ['Favourites', 'Tap the heart on any recipe to keep it here, so your go-to dinners are always one tap away.'],
+  list: ['Shopping list', 'One list the whole family can add to. Add a recipe\'s ingredients in one tap, tick things off in the shop, and see local deals beside them.'],
+  deals: ['Local deals', 'Offers from independent producers near you, matched to what your family cooks.'],
+  add: ['Add a recipe', 'Paste a link from any recipe website, or type in a family favourite. Add a photo if you like.'],
+};
+
+export async function comingSoonPage(request, env, user, groupId, key) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const [title, text] = COMING[key];
+  return famPage(env, user, me, {
     title,
-    user,
-    body: html`<div class="dash">
-      ${familyTabs(base, 'home')}
-      ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
+    active: key,
+    body: html`<div class="wrap pagehead">
       <h1>${title}</h1>
-      <p class="sub">Hello, ${me.display_name}.</p>
-      <div class="cards">
-        <section class="panel" aria-labelledby="rec-h">
-          <h2 id="rec-h">Recipes</h2>
-          <p>Save recipes from any website, type in family favourites, and add photos.</p>
-          <p class="tag">Coming next</p>
-        </section>
-        <section class="panel" aria-labelledby="list-h">
-          <h2 id="list-h">Shopping list</h2>
-          <p>One list the whole family can add to, with local deals beside the ingredients.</p>
-          <p class="tag">Coming soon</p>
-        </section>
-        <section class="panel" aria-labelledby="deals-h">
-          <h2 id="deals-h">Local deals</h2>
-          <p>Offers from independent producers near you. <a href="/producers">See who's near you now</a>.</p>
-          <p class="tag">Coming soon</p>
-        </section>
-        <section class="panel" aria-labelledby="ppl-h">
-          <h2 id="ppl-h">People</h2>
-          <p>${others.length ? `You, ${others.slice(0, 5).join(', ')}${others.length > 5 ? ` and ${others.length - 5} more` : ''}.` : "Just you so far."}${invites.length ? ` ${invites.length} invited, not joined yet.` : ''}</p>
-          <a class="btn btn-ghost btn-sm" href="${base}/people">${me.role === 'admin' ? 'Invite people and settings' : 'See everyone'}</a>
-        </section>
-      </div>
+      <p class="sub">${text}</p>
+      <div class="callout"><p><b>Coming soon.</b> We're building this next. ${key === 'deals' ? html`In the meantime, <a href="/producers">see producers near you</a>.` : ''}</p></div>
+      <p><a class="btn btn-ghost" href="/family/g/${groupId}">Back to our recipes</a></p>
     </div>`,
   });
 }
@@ -602,6 +681,7 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   }
   if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/(favourites|list|deals|add)$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], { favourites: 'favs', list: 'list', deals: 'deals', add: 'add' }[m[2]]);
   if (method !== 'POST') return null;
   if ((m = path.match(new RegExp(`^/family/g/${ID}/(invite|me|rename|leave|delete)$`)))) {
     const [, gid, act] = m;
