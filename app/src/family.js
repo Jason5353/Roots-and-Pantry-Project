@@ -166,12 +166,12 @@ export async function postNewGroup(request, env, user, form) {
     env.DB.prepare("INSERT INTO family_members (group_id, user_id, display_name, role, adult_confirmed_at, joined_at) VALUES (?, ?, ?, 'admin', ?, ?)").bind(id, user.id, values.display_name, t, t),
   ]);
   await audit(env, user.id, 'family.created', id);
-  return back(`/family/g/${id}`, 'started');
+  return back(`/family/g/${id}/people`, 'started');
 }
 
 // ---------- the group page ----------
 
-export async function groupPage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200 } = {}) {
+export async function peoplePage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200 } = {}) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
   const [members, invites] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId)]);
@@ -179,7 +179,6 @@ export async function groupPage(request, env, user, groupId, { url = null, error
   const admins = countAdmins(members);
   const err = (f) => errors.find((e) => e.field === f)?.msg;
   const flash = {
-    started: 'Your family recipe book is ready. Now invite your family.',
     invited: 'Invitation sent.',
     resent: 'Invitation sent again, with a fresh link.',
     cancelled: 'Invitation cancelled. The link no longer works.',
@@ -192,15 +191,20 @@ export async function groupPage(request, env, user, groupId, { url = null, error
   const full = members.length + invites.length >= MAX_PEOPLE_PER_GROUP;
   const title = bookTitle(me.name);
   const base = `/family/g/${groupId}`;
+  const setup = url?.searchParams.get('done') === 'started';
+  const done = html`<a class="btn btn-green" href="${base}">Done: go to our recipe book</a>`;
   return page(env, {
-    title,
+    title: `People and settings: ${title}`,
     user,
     status: errors.length ? 400 : status,
     body: html`<div class="dash">
+      ${familyTabs(base, 'people')}
       ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
-      <h1>${title}</h1>
-      <p class="sub">You're ${me.display_name}${admin ? ', an admin' : ''}.</p>
-      <div class="callout"><p>Recipes, the shared shopping list and local deals are coming next. For now, get everyone in.</p></div>
+      <h1>${setup ? 'Now invite your family' : 'People and settings'}</h1>
+      <p class="sub">${setup
+        ? html`${title} is ready. Invite as many people as you like now, or later from here. When you're finished, press Done.`
+        : html`${title}. You're ${me.display_name}${admin ? ', an admin' : ''}.`}</p>
+      ${setup ? html`<p>${done}</p>` : ''}
       ${errorList(errors)}
 
       <section class="panel" aria-labelledby="people-h">
@@ -250,6 +254,7 @@ export async function groupPage(request, env, user, groupId, { url = null, error
           <button class="btn btn-green" type="submit">Send invitation</button>
         </form>`}
       </section>
+      <p class="done-row">${done}</p>
 
       <section class="panel" aria-labelledby="settings-h">
         <h2 id="settings-h">Family settings</h2>
@@ -276,6 +281,56 @@ export async function groupPage(request, env, user, groupId, { url = null, error
           : html`<p>${members.length === 1 ? "You're the only person here, so leaving deletes the group." : "You'll stop seeing this family's recipe book. An admin can invite you back."}</p>
             <form method="post" action="${base}/leave"><button class="btn btn-ghost" type="submit">${members.length === 1 ? 'Leave and delete the group' : 'Leave this family'}</button></form>`}
       </section>
+      ${admin ? '' : html`<p class="done-row">${done}</p>`}
+    </div>`,
+  });
+}
+
+
+const familyTabs = (base, current) => html`<nav class="tabs" aria-label="Family">
+  <a href="${base}" ${current === 'home' ? raw('aria-current="page"') : ''}>Recipe book</a>
+  <a href="${base}/people" ${current === 'people' ? raw('aria-current="page"') : ''}>People and settings</a>
+</nav>`;
+
+// The family's home: where "Done" and "My family" lead. Recipes, list and deals arrive in the next steps.
+export async function familyHomePage(request, env, user, groupId, url) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const [members, invites] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId)]);
+  const base = `/family/g/${groupId}`;
+  const title = bookTitle(me.name);
+  const flash = { joined: `Welcome to ${title}.` }[url?.searchParams.get('done')];
+  const others = members.filter((m) => m.user_id !== user.id).map((m) => m.display_name);
+  return page(env, {
+    title,
+    user,
+    body: html`<div class="dash">
+      ${familyTabs(base, 'home')}
+      ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
+      <h1>${title}</h1>
+      <p class="sub">Hello, ${me.display_name}.</p>
+      <div class="cards">
+        <section class="panel" aria-labelledby="rec-h">
+          <h2 id="rec-h">Recipes</h2>
+          <p>Save recipes from any website, type in family favourites, and add photos.</p>
+          <p class="tag">Coming next</p>
+        </section>
+        <section class="panel" aria-labelledby="list-h">
+          <h2 id="list-h">Shopping list</h2>
+          <p>One list the whole family can add to, with local deals beside the ingredients.</p>
+          <p class="tag">Coming soon</p>
+        </section>
+        <section class="panel" aria-labelledby="deals-h">
+          <h2 id="deals-h">Local deals</h2>
+          <p>Offers from independent producers near you. <a href="/producers">See who's near you now</a>.</p>
+          <p class="tag">Coming soon</p>
+        </section>
+        <section class="panel" aria-labelledby="ppl-h">
+          <h2 id="ppl-h">People</h2>
+          <p>${others.length ? `You, ${others.slice(0, 5).join(', ')}${others.length > 5 ? ` and ${others.length - 5} more` : ''}.` : "Just you so far."}${invites.length ? ` ${invites.length} invited, not joined yet.` : ''}</p>
+          <a class="btn btn-ghost btn-sm" href="${base}/people">${me.role === 'admin' ? 'Invite people and settings' : 'See everyone'}</a>
+        </section>
+      </div>
     </div>`,
   });
 }
@@ -301,7 +356,7 @@ async function sendInvite(request, env, { inviteId, toName, email, groupName, in
 export async function postInvite(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  if (me.role !== 'admin') return back(`/family/g/${groupId}`);
+  if (me.role !== 'admin') return back(`/family/g/${groupId}/people`);
   const values = { invite_name: clean(form.get('invite_name'), 30), invite_email: normEmail(form.get('invite_email')), role: form.get('role') === 'admin' ? 'admin' : 'member' };
   const errors = [];
   if (!validPersonName(values.invite_name)) errors.push({ field: 'invite_name', msg: 'Enter their name, up to 30 characters' });
@@ -321,32 +376,32 @@ export async function postInvite(request, env, user, groupId, form) {
   if (!errors.length && !(await rateLimit(env, `family:invite:${groupId}`, INVITES_PER_GROUP_PER_DAY, DAY))) {
     errors.push({ field: 'invite_email', msg: "You've sent a lot of invitations today. Please try again tomorrow." });
   }
-  if (errors.length) return groupPage(request, env, user, groupId, { errors, values });
+  if (errors.length) return peoplePage(request, env, user, groupId, { errors, values });
   const id = randomId();
   await env.DB.prepare('INSERT INTO family_invites (id, group_id, email, display_name, role, token_hash, invited_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, groupId, values.invite_email, values.invite_name, values.role, `pending:${id}`, user.id, t, t).run();
   await sendInvite(request, env, { inviteId: id, toName: values.invite_name, email: values.invite_email, groupName: me.name, inviter: me.display_name });
   await audit(env, user.id, 'family.invited', groupId, { invite: id, role: values.role });
-  return back(`/family/g/${groupId}`, 'invited');
+  return back(`/family/g/${groupId}/people`, 'invited');
 }
 
 export async function postInviteAction(request, env, user, groupId, inviteId, action) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  if (me.role !== 'admin') return back(`/family/g/${groupId}`);
+  if (me.role !== 'admin') return back(`/family/g/${groupId}/people`);
   const inv = await env.DB.prepare('SELECT * FROM family_invites WHERE id = ? AND group_id = ? AND accepted_at IS NULL AND revoked_at IS NULL').bind(inviteId, groupId).first();
-  if (!inv) return back(`/family/g/${groupId}`);
+  if (!inv) return back(`/family/g/${groupId}/people`);
   if (action === 'cancel') {
     await env.DB.prepare('UPDATE family_invites SET revoked_at = ? WHERE id = ?').bind(now(), inviteId).run();
     await audit(env, user.id, 'family.invite_cancelled', groupId, { invite: inviteId });
-    return back(`/family/g/${groupId}`, 'cancelled');
+    return back(`/family/g/${groupId}/people`, 'cancelled');
   }
   if (!(await rateLimit(env, `family:invite:${groupId}`, INVITES_PER_GROUP_PER_DAY, DAY))) {
-    return groupPage(request, env, user, groupId, { errors: [{ field: 'invite_email', msg: "You've sent a lot of invitations today. Please try again tomorrow." }] });
+    return peoplePage(request, env, user, groupId, { errors: [{ field: 'invite_email', msg: "You've sent a lot of invitations today. Please try again tomorrow." }] });
   }
   await sendInvite(request, env, { inviteId, toName: inv.display_name, email: inv.email, groupName: me.name, inviter: me.display_name });
   await audit(env, user.id, 'family.invite_resent', groupId, { invite: inviteId });
-  return back(`/family/g/${groupId}`, 'resent');
+  return back(`/family/g/${groupId}/people`, 'resent');
 }
 
 const maskEmail = (e) => {
@@ -461,40 +516,40 @@ export async function postDecline(request, env, user, inviteId) {
 export async function postMemberAction(request, env, user, groupId, memberId, action, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  if (me.role !== 'admin' || memberId === user.id) return back(`/family/g/${groupId}`);
+  if (me.role !== 'admin' || memberId === user.id) return back(`/family/g/${groupId}/people`);
   const target = await membership(env, groupId, memberId);
-  if (!target) return back(`/family/g/${groupId}`);
+  if (!target) return back(`/family/g/${groupId}/people`);
   if (action === 'role') {
     const role = form.get('role') === 'admin' ? 'admin' : 'member';
     await env.DB.prepare('UPDATE family_members SET role = ? WHERE group_id = ? AND user_id = ?').bind(role, groupId, memberId).run();
     await audit(env, user.id, 'family.role', groupId, { member: memberId, role });
-    return back(`/family/g/${groupId}`, 'role');
+    return back(`/family/g/${groupId}/people`, 'role');
   }
   await env.DB.prepare('DELETE FROM family_members WHERE group_id = ? AND user_id = ?').bind(groupId, memberId).run();
   await audit(env, user.id, 'family.removed', groupId, { member: memberId });
-  return back(`/family/g/${groupId}`, 'removed');
+  return back(`/family/g/${groupId}/people`, 'removed');
 }
 
 export async function postMyName(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
   const name = clean(form.get('display_name'), 30);
-  if (!validPersonName(name)) return groupPage(request, env, user, groupId, { errors: [{ field: 'my-name', msg: 'Enter your name, up to 30 characters' }] });
+  if (!validPersonName(name)) return peoplePage(request, env, user, groupId, { errors: [{ field: 'my-name', msg: 'Enter your name, up to 30 characters' }] });
   await env.DB.prepare('UPDATE family_members SET display_name = ? WHERE group_id = ? AND user_id = ?').bind(name, groupId, user.id).run();
-  return back(`/family/g/${groupId}`, 'name');
+  return back(`/family/g/${groupId}/people`, 'name');
 }
 
 export async function postRename(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  if (me.role !== 'admin') return back(`/family/g/${groupId}`);
+  if (me.role !== 'admin') return back(`/family/g/${groupId}/people`);
   const name = cleanFamilyName(form.get('family_name'));
   if (!name || !validFamilyName(name)) {
-    return groupPage(request, env, user, groupId, { values: { family_name: name }, errors: [{ field: 'family_name', msg: 'Use letters, spaces, hyphens and apostrophes only, up to 40 characters' }] });
+    return peoplePage(request, env, user, groupId, { values: { family_name: name }, errors: [{ field: 'family_name', msg: 'Use letters, spaces, hyphens and apostrophes only, up to 40 characters' }] });
   }
   await env.DB.prepare('UPDATE family_groups SET name = ?, updated_at = ? WHERE id = ?').bind(name, now(), groupId).run();
   await audit(env, user.id, 'family.renamed', groupId);
-  return back(`/family/g/${groupId}`, 'renamed');
+  return back(`/family/g/${groupId}/people`, 'renamed');
 }
 
 async function deleteGroup(env, user, groupId) {
@@ -505,8 +560,8 @@ async function deleteGroup(env, user, groupId) {
 export async function postDeleteGroup(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  if (me.role !== 'admin') return back(`/family/g/${groupId}`);
-  if (form.get('confirm') !== 'yes') return groupPage(request, env, user, groupId, { errors: [{ field: 'confirm', msg: 'Tick the box to confirm you want to delete the group' }] });
+  if (me.role !== 'admin') return back(`/family/g/${groupId}/people`);
+  if (form.get('confirm') !== 'yes') return peoplePage(request, env, user, groupId, { errors: [{ field: 'confirm', msg: 'Tick the box to confirm you want to delete the group' }] });
   await deleteGroup(env, user, groupId);
   return back('/family', 'deleted');
 }
@@ -520,7 +575,7 @@ export async function postLeave(request, env, user, groupId) {
     return back('/family', 'deleted');
   }
   if (me.role === 'admin' && countAdmins(members) === 1) {
-    return groupPage(request, env, user, groupId, { errors: [{ field: 'leave-h', msg: "You're the only admin. Make someone else an admin first, then you can leave." }] });
+    return peoplePage(request, env, user, groupId, { errors: [{ field: 'leave-h', msg: "You're the only admin. Make someone else an admin first, then you can leave." }] });
   }
   await env.DB.prepare('DELETE FROM family_members WHERE group_id = ? AND user_id = ?').bind(groupId, user.id).run();
   await audit(env, user.id, 'family.left', groupId);
@@ -545,7 +600,8 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     if (method === 'POST' && m[2] === 'decline') return postDecline(request, env, user, m[1]);
     return null;
   }
-  if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return groupPage(request, env, user, m[1], { url });
+  if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
   if (method !== 'POST') return null;
   if ((m = path.match(new RegExp(`^/family/g/${ID}/(invite|me|rename|leave|delete)$`)))) {
     const [, gid, act] = m;

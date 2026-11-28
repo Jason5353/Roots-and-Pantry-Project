@@ -233,3 +233,9 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 20px }
 fieldset.field legend { font-weight: 700; margin: 0 0 8px; padding: 0 }
 fieldset.field .check { margin: 0 0 10px }
 .panel h3 { margin: 20px 0 4px }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px 24px; border-bottom: 2px solid var(--line); margin: 0 0 24px }
+nav.tabs a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--ink); text-decoration: none; border-bottom: 4px solid transparent; margin-bottom: -2px }
+nav.tabs a:hover { text-decoration: underline }
+nav.tabs a[aria-current="page"] { border-bottom-color: var(--basil) }
+.done-row { margin: 0 0 20px }
+.panel p.tag { margin: 0 }

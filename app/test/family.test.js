@@ -25,7 +25,7 @@ async function startGroup(email, family = 'Hartley', name = 'Dave') {
   const { cookie } = await signIn(email);
   const r = await post('/family/new', { family_name: family, display_name: name, adult: 'yes' }, cookie);
   expect(r.status).toBe(303);
-  const gid = r.headers.get('Location').match(/\/family\/g\/([^?]+)/)[1];
+  const gid = r.headers.get('Location').match(/\/family\/g\/([^/?]+)\/people/)[1];
   return { cookie, gid };
 }
 
@@ -76,10 +76,19 @@ describe('starting a family group', () => {
   });
   it('creates the group with the starter as admin', async () => {
     const { cookie, gid } = await startGroup('dave@example.com');
-    const t = await (await get(`/family/g/${gid}?done=started`, cookie)).text();
-    expect(t).toContain('Hartley Family Recipes');
-    expect(t).toContain('an admin');
+    const t = await (await get(`/family/g/${gid}/people?done=started`, cookie)).text();
+    expect(t).toContain('Now invite your family');
+    expect(t).toContain('Hartley Family Recipes is ready');
     expect(t).toContain('Invite someone');
+    expect(t).toContain(`href="/family/g/${gid}">Done: go to our recipe book`);
+    // Done leads to the family home, which links back to people and settings.
+    const home = await (await get(`/family/g/${gid}`, cookie)).text();
+    expect(home).toContain('<h1>Hartley Family Recipes</h1>');
+    expect(home).toContain('Hello, Dave.');
+    expect(home).toContain(`href="/family/g/${gid}/people"`);
+    expect(home).toContain('aria-current="page">Recipe book');
+    // My family goes straight to the home when you're in one group.
+    expect((await get('/family', cookie)).headers.get('Location')).toBe(`/family/g/${gid}`);
     // Signing in again with no particular page lands on the family, not the producer pages.
     const again = await signIn('dave@example.com');
     expect(again.location).toBe('/family');
@@ -88,6 +97,7 @@ describe('starting a family group', () => {
     const { gid } = await startGroup('private@example.com', 'Private');
     const { cookie } = await signIn('nosy@example.com');
     expect((await get(`/family/g/${gid}`, cookie)).status).toBe(404);
+    expect((await get(`/family/g/${gid}/people`, cookie)).status).toBe(404);
     expect((await post(`/family/g/${gid}/invite`, { invite_name: 'X', invite_email: 'x@example.com' }, cookie)).status).toBe(404);
     expect((await post(`/family/g/${gid}/delete`, { confirm: 'yes' }, cookie)).status).toBe(404);
   });
@@ -113,7 +123,8 @@ describe('invitations', () => {
     expect(r.status).toBe(403);
 
     const priya = await join('priya@example.com', token, 'Priya');
-    const t = await (await get(`/family/g/${gid}`, priya)).text();
+    expect(await (await get(`/family/g/${gid}?done=joined`, priya)).text()).toContain('Welcome to Shah Family Recipes');
+    const t = await (await get(`/family/g/${gid}/people`, priya)).text();
     expect(t).toContain('Priya</b> (you)');
     expect(t).not.toContain('Invite someone'); // members can't invite
     expect((await post(`/family/g/${gid}/invite`, { invite_name: 'Z', invite_email: 'z@example.com' }, priya)).status).toBe(303);
@@ -176,7 +187,7 @@ describe('running the group', () => {
     const bo = await join('gone@example.com', token, 'Bo');
     const boId = (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind('gone@example.com').first()).id;
     await post(`/family/g/${gid}/members/${boId}/remove`, {}, cookie);
-    expect((await get(`/family/g/${gid}`, bo)).status).toBe(404);
+    expect((await get(`/family/g/${gid}/people`, bo)).status).toBe(404);
   });
   it('deleting needs the tick, then removes members and invites', async () => {
     const { cookie, gid } = await startGroup('del@example.com', 'Gone', 'Cy');
