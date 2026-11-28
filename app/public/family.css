@@ -246,3 +246,13 @@ fieldset.ingfield.has-error { padding-left: 14px }
 .fam input[type=number] { width: 100%; max-width: 160px; font: 400 1.0625rem/1.4 var(--display); color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 12px 14px; min-height: 48px }
 .fam input[type=file] { font: 600 1rem var(--display); min-height: 44px; max-width: 100% }
 .fam input[type=file]::file-selector-button { font: 700 1rem var(--display); color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 10px 18px; margin-right: 12px; cursor: pointer }
+
+/* serves scaler */
+.scaler { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-weight: 700 }
+.scaler[hidden], .scalenote[hidden], #wake[hidden] { display: none }
+.scaler button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; font: 800 22px/1 var(--display); cursor: pointer; color: var(--ink) }
+.scaler button:disabled { opacity: .4; cursor: default }
+.scaler output { min-width: 2ch; text-align: center; font-size: 24px; font-weight: 800 }
+.scaler output:focus { outline: none }
+.scalenote { font-size: 15px; color: var(--ink-soft); margin: 0 0 12px }
+.scalenote .linkbtn { color: var(--ink); text-decoration: underline; padding: 4px 0; min-height: 0; font-size: 15px }

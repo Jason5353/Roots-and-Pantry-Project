@@ -78,6 +78,8 @@ describe('adding a recipe from a link', () => {
     expect(page).toContain('Added by <b>Raj</b>');
     expect(page).toContain('“Kids love it”');
     expect(page).toContain('Serves 4');
+    expect(page).toContain('data-base="4"');
+    expect(page).toContain('/family-recipe.js');
 
     const rid = loc.match(/\/r\/([^?]+)/)[1];
     const photo = await get(`/family/g/${gid}/r/${rid}/photo`, cookie);

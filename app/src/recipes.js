@@ -431,6 +431,7 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
   const flash = { added: `Saved to the recipe book. Everyone in the family can see it now.` }[url?.searchParams.get('done')];
   return famPage(env, user, me, {
     title: r.title,
+    head: raw('<script type="module" src="/family-recipe.js"></script>'),
     body: html`<div class="wrap">
       ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
       <div class="rhead">
@@ -445,7 +446,7 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
             ${avatar(r.added_by_name)}
             <p>Added by <b>${r.added_by_name}</b> on ${fmtDate(r.created_at)}${r.note ? html`<span class="rnote">“${r.note}”</span>` : ''}</p>
           </div>
-          ${facts.length ? html`<dl class="facts">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` : ''}
+          ${facts.length ? html`<dl class="facts">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd ${k === 'Serves' && r.serves ? raw('id="servesfact"') : ''}>${v}</dd></div>`)}</dl>` : ''}
           <p class="source">${r.source_url ? html`Original recipe: <a href="${r.source_url}" rel="noopener noreferrer" target="_blank">${r.source_name}<span class="sr-only"> (opens in a new tab)</span></a>` : html`From: ${r.source_name}`}</p>
           <div class="rtags">
             <a href="${base}?c=${encodeURIComponent(r.category)}#all">${r.category}</a>
@@ -459,14 +460,22 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
         <div class="side">
           <section class="ingredients" aria-labelledby="ing-h">
             <h2 id="ing-h">Ingredients</h2>
-            ${r.serves ? html`<p class="servesline">Serves ${r.serves}</p>` : ''}
+            ${r.serves ? html`<p class="servesline" id="servesstatic">Serves ${r.serves}</p>
+            <div class="scaler" id="scaler" hidden>
+              <span id="serves-label">Serves</span>
+              <button type="button" id="minus" aria-label="Fewer servings">−</button>
+              <output id="serves" data-base="${r.serves}" aria-labelledby="serves-label" aria-live="polite" tabindex="-1">${r.serves}</output>
+              <button type="button" id="plus" aria-label="More servings">+</button>
+            </div>
+            <p class="scalenote" id="scalenote" hidden>Amounts changed from the original ${r.serves}. <button type="button" class="linkbtn" id="scalereset">Back to ${r.serves}</button></p>` : ''}
             <ul>${ingredients.map((i, n) => isHead(i)
               ? html`<li class="head">${i.slice(2)}</li>`
-              : html`<li><label><input type="checkbox" id="ing-${n}" /><span>${i}</span></label></li>`)}</ul>
+              : html`<li><label><input type="checkbox" id="ing-${n}" /><span data-ing>${i}</span></label></li>`)}</ul>
           </section>
         </div>
         <div class="method">
           <div class="tools">
+            <button type="button" class="btn btn-ghost" id="wake" aria-pressed="false" hidden>Keep screen on</button>
             ${r.source_url ? html`<a class="btn btn-ghost" href="${r.source_url}" rel="noopener noreferrer" target="_blank">Open original<span class="sr-only"> (opens in a new tab)</span></a>` : ''}
             ${canDelete ? html`<details class="delconfirm">
               <summary class="btn btn-ghost btn-del">Delete</summary>
