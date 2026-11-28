@@ -5,6 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
+import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, recipePage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
 
 export const familyOpen = (env) => env.FAMILY_SIGNUP_OPEN === 'true';
 
@@ -37,7 +38,7 @@ export const groupsFor = (env, userId) => env.DB.prepare(
    WHERE m.user_id = ? ORDER BY g.name`,
 ).bind(userId).all().then((r) => r.results);
 
-const membership = (env, groupId, userId) => env.DB.prepare(
+export const membership = (env, groupId, userId) => env.DB.prepare(
   'SELECT g.id, g.name, m.role, m.display_name FROM family_members m JOIN family_groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ?',
 ).bind(groupId, userId).first();
 
@@ -289,7 +290,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
 // ---------- family look (same as the demo and the Lewis family site) ----------
 
 const COLOURS = ['#E0301E', '#1F7A4D', '#2F6FDB', '#8A4FBF', '#B4580F', '#1E2A4A'];
-function avatar(name) {
+export function avatar(name) {
   const words = String(name).trim().split(/\s+/);
   const initials = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0][0]).toUpperCase();
   let h = 0;
@@ -306,7 +307,7 @@ const NAV = [
 ];
 
 // Page shell for everything inside a family: the family's own header, tabs, person menu and footer.
-async function famPage(env, user, me, { title, active = '', body, status = 200 }) {
+export async function famPage(env, user, me, { title, active = '', body, status = 200 }) {
   const base = `/family/g/${me.id}`;
   const groups = await groupsFor(env, user.id);
   const current = (key) => (active === key ? raw('aria-current="page" class="on"') : '');
@@ -354,14 +355,32 @@ const PLACEHOLDER_SNAPS = [
 ];
 const blankSnap = ([icon, caption, cls]) => html`<figure class="snap ${cls}"><div class="blank"><span aria-hidden="true">${icon}</span></div><figcaption>${caption}</figcaption></figure>`;
 
-// The family's home: the recipe book. Recipes arrive in the next step, so for now it's the demo's "no recipes yet" state.
+// The family's home: the recipe book, in the demo's layout. Filters are plain links (no JavaScript needed).
 export async function familyHomePage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const members = await membersOf(env, groupId);
+  const [members, all] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId)]);
   const base = `/family/g/${groupId}`;
-  const flash = { joined: `Welcome to ${bookTitle(me.name)}, ${me.display_name}.` }[url?.searchParams.get('done')];
+  const q = (url?.searchParams.get('q') || '').trim().slice(0, 80);
+  const cat = url?.searchParams.get('c') || '';
+  const by = url?.searchParams.get('by') || '';
+  const flash = { joined: `Welcome to ${bookTitle(me.name)}, ${me.display_name}.`, deleted: 'Recipe deleted.' }[url?.searchParams.get('done')];
   const alone = members.length === 1;
+  const filtered = all.filter((r) => (!q || matches(r, q)) && (!cat || r.category === cat) && (!by || r.added_by_name === by));
+  const filtering = Boolean(q || cat || by);
+  const count = all.length;
+  const lead = count === 0
+    ? 'Our shared recipe book. Spot a recipe online, share it here, and the whole family can find it.'
+    : `${count} ${count === 1 ? 'recipe' : 'recipes'} saved by the family. Find one, share one, and grab a deal from producers down the road.`;
+  const cats = CATEGORIES.filter((c) => all.some((r) => r.category === c));
+  const people = [...new Set(all.map((r) => r.added_by_name))];
+  const link = (params) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries({ q, c: cat, by, ...params })) if (v) p.set(k, v);
+    const s = p.toString();
+    return `${base}${s ? `?${s}` : ''}#all`;
+  };
+  const chip = (label, href, on) => html`<a class="chip" href="${href}" ${on ? raw('aria-current="true"') : ''}>${label}</a>`;
   return famPage(env, user, me, {
     active: 'home',
     body: html`
@@ -370,24 +389,46 @@ export async function familyHomePage(request, env, user, groupId, url) {
         <div class="wrap">
           <div>
             <h1>Everything we love to cook, <span class="l2">all in one place.</span></h1>
-            <p class="lead">Our shared recipe book. Spot a recipe online, share it here, and the whole family can find it.</p>
-            <form class="search" role="search" method="get" action="${base}">
+            <p class="lead">${lead}</p>
+            <form class="search" role="search" method="get" action="${base}#all">
               <label class="sr-only" for="q">Search recipes or ingredients</label>
-              <input type="search" name="q" id="q" placeholder="Search recipes or ingredients" autocomplete="off" maxlength="80" value="${url?.searchParams.get('q') || ''}" />
+              <input type="search" name="q" id="q" placeholder="Search recipes or ingredients" autocomplete="off" maxlength="80" value="${q}" />
               <button class="btn btn-red" type="submit">Search</button>
             </form>
           </div>
           <div class="collage" aria-hidden="true">${PLACEHOLDER_SNAPS.map(blankSnap)}</div>
         </div>
       </section>
-      <section class="block">
+      ${count === 0 ? html`<section class="block">
         <div class="wrap empty">
           ${blankSnap(['🍳', 'Your first recipe', 'tilt-l'])}
-          <p>${url?.searchParams.get('q') ? 'No recipes match that yet. ' : ''}No recipes yet. Share the first one and it'll appear here.</p>
+          <p>No recipes yet. Share the first one and it'll appear here.</p>
           <a class="btn btn-red" href="${base}/add">+ Add the first recipe</a>
           ${alone && me.role === 'admin' ? html`<p class="nudge">Cooking's better together. <a href="${base}/people">Invite your family</a> so they can add theirs too.</p>` : ''}
         </div>
-      </section>`,
+      </section>` : html`
+      <nav class="filters" aria-label="Filter recipes">
+        <div class="wrap">
+          <div class="fgroup"><b>Show me</b>${chip('Everything', link({ c: '' }), !cat)}${cats.map((c) => chip(c, link({ c }), c === cat))}</div>
+          ${people.length > 1 ? html`<div class="fgroup people"><b>Added by</b>${people.map((n) => html`<a class="chip" href="${link({ by: by === n ? '' : n })}" ${n === by ? raw('aria-current="true"') : ''}>${avatar(n)}${n}</a>`)}</div>` : ''}
+        </div>
+      </nav>
+      ${filtering ? '' : html`<section class="block">
+        <div class="wrap">
+          <h2>Just added</h2>
+          <p class="sub">The latest finds from the family, newest first.</p>
+          <div class="grid featured">${all.slice(0, 5).map((r) => recipeCard(groupId, r))}</div>
+        </div>
+      </section>`}
+      <section class="block" id="all">
+        <div class="wrap">
+          <h2>${filtering ? (cat || (by ? `Added by ${by}` : 'Search results')) : 'All recipes'}</h2>
+          <p class="sub">${filtering
+            ? html`${filtered.length} ${filtered.length === 1 ? 'recipe' : 'recipes'}${q ? html` matching “${q}”` : ''}. <a href="${base}#all">Show everything</a>`
+            : 'Everything the family has saved, newest first.'}</p>
+          ${filtered.length ? html`<div class="grid">${filtered.map((r) => recipeCard(groupId, r))}</div>` : html`<p class="noresults">Nothing matches that yet. Try another word, or <a href="${base}/add">add a recipe</a>.</p>`}
+        </div>
+      </section>`}`,
   });
 }
 
@@ -395,7 +436,6 @@ const COMING = {
   favs: ['Favourites', 'Tap the heart on any recipe to keep it here, so your go-to dinners are always one tap away.'],
   list: ['Shopping list', 'One list the whole family can add to. Add a recipe\'s ingredients in one tap, tick things off in the shop, and see local deals beside them.'],
   deals: ['Local deals', 'Offers from independent producers near you, matched to what your family cooks.'],
-  add: ['Add a recipe', 'Paste a link from any recipe website, or type in a family favourite. Add a photo if you like.'],
 };
 
 export async function comingSoonPage(request, env, user, groupId, key) {
@@ -632,7 +672,8 @@ export async function postRename(request, env, user, groupId, form) {
 }
 
 async function deleteGroup(env, user, groupId) {
-  await env.DB.prepare('DELETE FROM family_groups WHERE id = ?').bind(groupId).run(); // members and invites go with it
+  await deleteGroupPhotos(env, groupId).catch((e) => console.error('photo clean-up failed', groupId, e));
+  await env.DB.prepare('DELETE FROM family_groups WHERE id = ?').bind(groupId).run(); // members, invites and recipes go with it
   await audit(env, user.id, 'family.deleted', groupId);
 }
 
@@ -681,7 +722,15 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   }
   if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
-  if ((m = path.match(new RegExp(`^/family/g/${ID}/(favourites|list|deals|add)$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], { favourites: 'favs', list: 'list', deals: 'deals', add: 'add' }[m[2]]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/(favourites|list|deals)$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], { favourites: 'favs', list: 'list', deals: 'deals' }[m[2]]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/add$`)))) return method === 'GET' ? getAdd(request, env, user, m[1], url) : postAdd(request, env, user, m[1], form);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/r/${ID}(?:/(photo|delete))?$`)))) {
+    const [, gid, rid, act] = m;
+    if (method === 'GET' && !act) return recipePage(request, env, user, gid, rid, url);
+    if (method === 'GET' && act === 'photo') return recipePhoto(request, env, user, gid, rid);
+    if (method === 'POST' && act === 'delete') return postDeleteRecipe(request, env, user, gid, rid);
+    return null;
+  }
   if (method !== 'POST') return null;
   if ((m = path.match(new RegExp(`^/family/g/${ID}/(invite|me|rename|leave|delete)$`)))) {
     const [, gid, act] = m;

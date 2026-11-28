@@ -1,0 +1,165 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { env, exports } from 'cloudflare:workers';
+import bbc from './fixtures/bbc-style.html?raw';
+import noRecipe from './fixtures/no-recipe.html?raw';
+import { badHost } from '../src/recipes.js';
+
+const BASE = 'https://test-app.example';
+let ip = 0;
+const get = (path, cookie = '') => exports.default.fetch(new Request(BASE + path, { headers: cookie ? { Cookie: cookie } : {}, redirect: 'manual' }));
+const post = (path, data, cookie = '') => exports.default.fetch(new Request(BASE + path, {
+  method: 'POST', redirect: 'manual',
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: BASE, 'Sec-Fetch-Site': 'same-origin', 'CF-Connecting-IP': `198.51.101.${(ip++ % 250) + 1}`, ...(cookie ? { Cookie: cookie } : {}) },
+  body: new URLSearchParams(data).toString(),
+}));
+const outbox = (to) => env.DB.prepare('SELECT * FROM dev_outbox WHERE to_email = ? ORDER BY id DESC').bind(to).all().then((r) => r.results);
+
+async function signIn(email, next = '/producer') {
+  await post('/signin', { email, 'cf-turnstile-response': 'dev-pass', next });
+  const code = (await outbox(email)).find((m) => /code: \d{6}/.test(m.subject)).subject.match(/(\d{6})/)[1];
+  const r = await post('/signin/code', { email, code, next });
+  return r.headers.get('Set-Cookie').split(';')[0];
+}
+async function startGroup(email, family = 'Hartley', name = 'Dave') {
+  const cookie = await signIn(email);
+  const r = await post('/family/new', { family_name: family, display_name: name, adult: 'yes' }, cookie);
+  return { cookie, gid: r.headers.get('Location').match(/\/family\/g\/([^/?]+)/)[1] };
+}
+async function addMember(adminCookie, gid, email, name) {
+  await post(`/family/g/${gid}/invite`, { invite_name: name, invite_email: email, role: 'member' }, adminCookie);
+  const token = (await outbox(email))[0].body.match(/\/family\/join\/([A-Za-z0-9_-]+)/)[1];
+  const cookie = await signIn(email, `/family/join/${token}`);
+  const accept = (await get(`/family/join/${token}`, cookie)).headers.get('Location');
+  await post(accept, { display_name: name, adult: 'yes' }, cookie);
+  return cookie;
+}
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);
+// Pretend to be the recipe website and its image server.
+function fakeWeb(pages) {
+  const real = globalThis.fetch;
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url in pages) {
+      const p = pages[url];
+      if (typeof p === 'number') return new Response('nope', { status: p });
+      if (p instanceof Uint8Array) return new Response(p, { headers: { 'content-type': 'image/jpeg' } });
+      return new Response(p, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    }
+    return real(input, init);
+  });
+}
+afterEach(() => vi.restoreAllMocks());
+
+const PAGE = 'https://www.bbcgoodfood.com/recipes/honey-chicken';
+
+describe('adding a recipe from a link', () => {
+  it('shows the add page in the family look', async () => {
+    const { cookie, gid } = await startGroup('add1@example.com');
+    const t = await (await get(`/family/g/${gid}/add`, cookie)).text();
+    expect(t).toContain('Share a recipe with the family');
+    expect(t).toContain('name="url"');
+    expect(t).toContain('/family.css');
+  });
+
+  it('reads the page, saves the recipe and its photo, and shows it', async () => {
+    const { cookie, gid } = await startGroup('add2@example.com', 'Shah', 'Raj');
+    fakeWeb({ [PAGE]: bbc, 'https://images.example.com/honey-chicken.jpg': JPEG });
+    const r = await post(`/family/g/${gid}/add`, { url: PAGE, category: '', note: 'Kids love it' }, cookie);
+    if (r.status !== 303) console.log((await r.text()).match(/<p class="error"[^<]*<\/p>/)?.[0]);
+    expect(r.status).toBe(303);
+    const loc = r.headers.get('Location');
+    expect(loc).toMatch(new RegExp(`^/family/g/${gid}/r/[A-Za-z0-9_-]+\\?done=added$`));
+    const page = await (await get(loc, cookie)).text();
+    expect(page).toContain('<h1>Honey chicken</h1>');
+    expect(page).toContain('4 skinless chicken breasts, cut into chunks');
+    expect(page).toContain('Toss the chicken in the cornflour.');
+    expect(page).toContain('BBC Good Food');
+    expect(page).toContain('Added by <b>Raj</b>');
+    expect(page).toContain('“Kids love it”');
+    expect(page).toContain('Serves 4');
+
+    const rid = loc.match(/\/r\/([^?]+)/)[1];
+    const photo = await get(`/family/g/${gid}/r/${rid}/photo`, cookie);
+    expect(photo.status).toBe(200);
+    expect(photo.headers.get('Content-Type')).toBe('image/jpeg');
+    expect(photo.headers.get('Cache-Control')).toContain('private');
+    expect(new Uint8Array(await photo.arrayBuffer())).toEqual(JPEG);
+
+    // Home page now lists it, and search finds it by ingredient.
+    const home = await (await get(`/family/g/${gid}`, cookie)).text();
+    expect(home).toContain('1 recipe saved by the family');
+    expect(home).toContain('Just added');
+    expect(home).toContain('Honey chicken');
+    expect(await (await get(`/family/g/${gid}?q=soy+sauce`, cookie)).text()).toContain('1 recipe matching');
+    expect(await (await get(`/family/g/${gid}?q=lamb`, cookie)).text()).toContain('Nothing matches that yet');
+
+    // Same link again (tracking bits ignored) is spotted.
+    const again = await post(`/family/g/${gid}/add`, { url: `${PAGE}/?utm_source=facebook#top` }, cookie);
+    expect(await again.text()).toContain('already saved that one');
+
+    // Outsiders see nothing, not even the photo.
+    const stranger = await signIn('nosy2@example.com');
+    expect((await get(loc, stranger)).status).toBe(404);
+    expect((await get(`/family/g/${gid}/r/${rid}/photo`, stranger)).status).toBe(404);
+  });
+
+  it('explains when a page has no recipe, and logs the site', async () => {
+    const { cookie, gid } = await startGroup('add3@example.com');
+    const url = 'https://blog.example.com/my-weekend';
+    fakeWeb({ [url]: noRecipe });
+    const r = await post(`/family/g/${gid}/add`, { url }, cookie);
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain('find a recipe on that page');
+    const log = await env.DB.prepare('SELECT host, problem FROM import_failures WHERE url = ?').bind(url).first();
+    expect(log).toEqual({ host: 'blog.example.com', problem: 'No recipe found on page' });
+  });
+
+  it('explains when a site refuses', async () => {
+    const { cookie, gid } = await startGroup('add4@example.com');
+    const url = 'https://blocked.example.com/recipe';
+    fakeWeb({ [url]: 403 });
+    const r = await post(`/family/g/${gid}/add`, { url }, cookie);
+    expect(await r.text()).toContain('let us in');
+  });
+
+  it('refuses links to our own site, local names and bare IP addresses', async () => {
+    for (const u of ['http://localhost/x', 'https://127.0.0.1/x', 'https://[::1]/x', 'https://app.rootsandpantry.co.uk/admin', 'ftp://example.com/x', 'https://intranet/x', 'https://a:b@example.com/x']) {
+      expect(badHost(new URL(u))).toBe(true);
+    }
+    expect(badHost(new URL('https://www.bbc.co.uk/food/recipes/cottagepiewithcheesy_93216'))).toBe(false);
+    const { cookie, gid } = await startGroup('add5@example.com');
+    expect(await (await post(`/family/g/${gid}/add`, { url: 'http://localhost/x' }, cookie)).text()).toContain('Only links to recipe websites');
+    expect(await (await post(`/family/g/${gid}/add`, { url: 'not a link' }, cookie)).text()).toContain('look like a web link');
+  });
+});
+
+describe('deleting', () => {
+  it('only the person who added it or an admin can delete; the photo goes too', async () => {
+    const { cookie, gid } = await startGroup('del1@example.com', 'Reed', 'Al');
+    const member = await addMember(cookie, gid, 'del2@example.com', 'Bo');
+    fakeWeb({ [PAGE]: bbc, 'https://images.example.com/honey-chicken.jpg': JPEG });
+    const loc = (await post(`/family/g/${gid}/add`, { url: PAGE }, cookie)).headers.get('Location');
+    const rid = loc.match(/\/r\/([^?]+)/)[1];
+    const key = (await env.DB.prepare('SELECT photo_key FROM recipes WHERE id = ?').bind(rid).first()).photo_key;
+    expect(await env.PHOTOS.head(key)).not.toBeNull();
+
+    expect(await (await get(`/family/g/${gid}/r/${rid}`, member)).text()).not.toContain('Yes, delete it');
+    await post(`/family/g/${gid}/r/${rid}/delete`, {}, member);
+    expect(await env.DB.prepare('SELECT 1 FROM recipes WHERE id = ?').bind(rid).first()).not.toBeNull();
+
+    const r = await post(`/family/g/${gid}/r/${rid}/delete`, {}, cookie);
+    expect(r.headers.get('Location')).toBe(`/family/g/${gid}?done=deleted`);
+    expect(await env.DB.prepare('SELECT 1 FROM recipes WHERE id = ?').bind(rid).first()).toBeNull();
+    expect(await env.PHOTOS.head(key)).toBeNull();
+  });
+
+  it('deleting the family group deletes its recipes and photos', async () => {
+    const { cookie, gid } = await startGroup('del3@example.com', 'Gone', 'Cy');
+    fakeWeb({ [PAGE]: bbc, 'https://images.example.com/honey-chicken.jpg': JPEG });
+    await post(`/family/g/${gid}/add`, { url: PAGE }, cookie);
+    await post(`/family/g/${gid}/delete`, { confirm: 'yes' }, cookie);
+    expect(await env.DB.prepare('SELECT 1 FROM recipes WHERE group_id = ?').bind(gid).first()).toBeNull();
+    expect((await env.PHOTOS.list({ prefix: `g/${gid}/` })).objects).toHaveLength(0);
+  });
+});

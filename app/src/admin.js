@@ -18,7 +18,7 @@ const MSG_LABEL = { new: 'New', answered: 'Answered', closed: 'Closed' };
 const redirect = (request, to) => Response.redirect(new URL(to, request.url), 303);
 
 const ROLE_LABEL = { owner: 'Owner', moderator: 'Moderator' };
-const SECTIONS = [['overview', '/admin', 'Overview'], ['producers', '/admin/producers', 'Producers'], ['outreach', '/admin/outreach', 'Outreach'], ['messages', '/admin/messages', 'Messages'], ['facebook', '/admin/facebook', 'Facebook']];
+const SECTIONS = [['overview', '/admin', 'Overview'], ['producers', '/admin/producers', 'Producers'], ['outreach', '/admin/outreach', 'Outreach'], ['messages', '/admin/messages', 'Messages'], ['facebook', '/admin/facebook', 'Facebook'], ['imports', '/admin/imports', 'Recipe links']];
 const OWNER_SECTIONS = [['team', '/admin/team', 'Team'], ['audit', '/admin/audit', 'Audit log']];
 
 export const adminName = (u) => u.display_name || u.email;
@@ -510,3 +510,21 @@ export async function auditLog(request, env, user, url) {
   });
 }
 
+
+// ---------- recipe links the importer couldn't read ----------
+// Only the link and the problem are kept (no family or person), for 90 days.
+export async function importFailures(request, env, user) {
+  const rows = await env.DB.prepare(
+    `SELECT host, problem, COUNT(*) AS n, MAX(created_at) AS last, (SELECT url FROM import_failures x WHERE x.host = f.host ORDER BY created_at DESC LIMIT 1) AS url
+     FROM import_failures f GROUP BY host, problem ORDER BY n DESC, last DESC LIMIT 100`,
+  ).all().then((r) => r.results);
+  return adminPage(env, user, {
+    title: 'Recipe links', section: 'imports',
+    body: html`<h1>Recipe links we couldn't read</h1>
+      <p class="sub">Sites families tried to add recipes from, where the importer failed. The most common first: these are the ones to teach the importer next. Kept for 90 days. No family or person is recorded.</p>
+      ${rows.length ? html`<ul class="rows">${rows.map((r) => html`<li>
+        <p class="row-title"><b>${r.host}</b> <span class="tag">${r.n} ${r.n === 1 ? 'time' : 'times'}</span></p>
+        <p class="row-meta">${r.problem} · last ${fmtTime(r.last)} · <a href="${r.url}" rel="noopener noreferrer" target="_blank">latest link<span class="sr-only"> for ${r.host} (opens in a new tab)</span></a></p>
+      </li>`)}</ul>` : html`<p>Nothing yet. Every link has worked so far.</p>`}`,
+  });
+}

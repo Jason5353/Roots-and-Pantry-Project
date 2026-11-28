@@ -86,6 +86,8 @@ export async function cleanUp(env) {
     env.DB.prepare("DELETE FROM outreach WHERE stage != 'not_interested' AND updated_at < ?").bind(t - 365 * day),
     // Family invitations: 30 days after they were used, cancelled or ran out.
     env.DB.prepare('DELETE FROM family_invites WHERE COALESCE(accepted_at, revoked_at, expires_at) < ?').bind(t - 30 * day),
+    // Links the recipe importer couldn't read: 90 days (no person or family stored).
+    env.DB.prepare('DELETE FROM import_failures WHERE created_at < ?').bind(t - 90 * day),
   ]);
   return r.reduce((n, x) => n + (x.meta?.changes || 0), 0);
 }

@@ -9,7 +9,7 @@ import { getNewOffer, postNewOffer, getEditOffer, postEditOffer, postOfferStatus
 import { cleanUp } from './services.js';
 import { nightlyBackup, HOURLY_CRON, BACKUP_HOUR_UTC } from './backup.js';
 import { processFacebookQueue, facebookAdmin, postFacebookNow, postFacebookCancel } from './facebook.js';
-import { adminPage } from './admin.js';
+import { adminPage, importFailures } from './admin.js';
 import { tiles, emptyGlyphs, mapData, mapPage } from './map.js';
 import { routeFamily, familyOpen } from './family.js';
 import { home, getContact, postContact, getJoin, postJoin } from './pages.js';
@@ -155,6 +155,7 @@ async function routeAdmin(request, env, user, url, path, method, form) {
     case 'GET /admin/outreach/import': return getImport(request, env, user);
     case 'POST /admin/outreach/import': return postImport(request, env, user, form);
     case 'GET /admin/outreach/template.csv': return csvTemplate();
+    case 'GET /admin/imports': return importFailures(request, env, user);
     case 'GET /admin/facebook': return facebookAdmin(request, env, user, url, { adminPage, done: url.searchParams.get('done') || '' });
   }
   const id = '([A-Za-z0-9_-]{10,40})';
