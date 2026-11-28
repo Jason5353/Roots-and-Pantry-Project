@@ -6,12 +6,15 @@ import { errorList } from './layout.js';
 import { rateLimit, audit } from './services.js';
 import { famPage, membership, avatar } from './family.js';
 import { extractRecipe, pickCategory, pickTags, normaliseUrl } from './importer/parse.js';
+import { buildManualRecipe, UNITS } from './importer/manual.js';
 
 export const CATEGORIES = ['Dinners', 'Sunday roast & sides', 'Light bites & lunch', 'Breakfast & brunch', 'Baking & bread', 'Desserts & treats', 'Drinks'];
 export const MAX_RECIPES_PER_GROUP = 250; // fair use, stated in the FAQ
 const IMPORTS_PER_GROUP_PER_HOUR = 30;
 const MAX_PAGE_BYTES = 3 * 1024 * 1024;
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // photos fetched from recipe sites
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // photos people upload (the page shrinks them first when it can)
+const START_ROWS = 8, MORE_ROWS = 5, MAX_ROWS = 100;
 const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif', 'image/gif': 'gif' };
 const UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
 const DAY = 86400;
@@ -62,7 +65,7 @@ export async function getAdd(request, env, user, groupId, url, { values = {}, er
   if (!me) return null;
   const base = `/family/g/${groupId}`;
   const err = (f) => errors.find((e) => e.field === f)?.msg;
-  const typeMode = url?.searchParams.get('mode') === 'type';
+  const typeMode = url?.searchParams.get('mode') === 'type' || values.mode === 'type';
   return famPage(env, user, me, {
     title: 'Add a recipe',
     active: 'add',
@@ -75,7 +78,7 @@ export async function getAdd(request, env, user, groupId, url, { values = {}, er
           <a href="${base}/add" ${typeMode ? '' : raw('aria-current="page"')}>🔗 From a link</a>
           <a href="${base}/add?mode=type" ${typeMode ? raw('aria-current="page"') : ''}>✏️ Type it in</a>
         </nav>
-        ${typeMode ? html`<div class="callout"><p><b>Coming next.</b> Typing in a recipe from a book, a card or your head will work here soon. For now, add recipes from a link.</p></div>` : html`
+        ${typeMode ? typeForm(env, base, me, values, errors) : html`
         <p class="hint">We'll save the ingredients, method and photo, and credit the site it came from.</p>
         ${dupe ? html`<div class="flash" role="status">You've already saved that one: <a href="${base}/r/${dupe.id}">${dupe.title}</a>.</div>` : ''}
         ${errorList(errors)}
@@ -103,7 +106,185 @@ export async function getAdd(request, env, user, groupId, url, { values = {}, er
         <p class="note">Adding takes a few seconds while we read the page.</p>`}
       </div>
     </div></div>`,
+    head: typeMode ? raw('<script src="/family-add.js" defer></script>') : '',
   });
+}
+
+// ---------- type it in ----------
+
+function typeForm(env, base, me, v, errors) {
+  const err = (f) => errors.find((e) => e.field === f)?.msg;
+  const rows = v.rows?.length ? v.rows : [];
+  const n = Math.min(MAX_ROWS, Math.max(START_ROWS, rows.length + (v.more ? MORE_ROWS : 0)));
+  const row = (i) => {
+    const r = rows[i] || {};
+    return html`<div class="ingrow">
+      <input name="amount_${i}" id="amount_${i}" inputmode="decimal" maxlength="12" value="${r.amount || ''}" ${i === 0 ? raw('placeholder="310"') : ''} aria-label="Amount, ingredient ${i + 1}" autocomplete="off" />
+      <select name="unit_${i}" aria-label="Unit, ingredient ${i + 1}">${UNITS.map((u) => html`<option value="${u}" ${u === (r.unit || '') ? raw('selected') : ''}>${u || '–'}</option>`)}</select>
+      <input name="item_${i}" id="item_${i}" maxlength="200" value="${r.item || ''}" ${i === 0 ? raw('placeholder="plain flour"') : ''} aria-label="Ingredient ${i + 1}" autocomplete="off" />
+    </div>`;
+  };
+  const num = (id, label, hint, value, required = false) => html`<div class="field${err(id) ? ' has-error' : ''}">
+    <label for="${id}">${label}${required ? '' : raw(' <span class="opt">(minutes, optional)</span>')}</label>
+    ${err(id) ? html`<p class="error" id="${id}-err">${err(id)}</p>` : ''}
+    <input id="${id}" name="${id}" type="number" inputmode="numeric" min="1" max="${required ? 200 : 1000}" value="${value ?? ''}" ${hint ? html`placeholder="${hint}"` : ''} ${err(id) ? raw(`aria-invalid="true" aria-describedby="${id}-err"`) : ''} />
+  </div>`;
+  return html`<p class="hint">Got a recipe from a book, a card or your head? Type it in here. Amounts in the boxes below can be scaled up or down later.</p>
+    ${errorList(errors)}
+    <form method="post" action="${base}/add" enctype="multipart/form-data" novalidate id="typeform">
+      <input type="hidden" name="mode" value="type" />
+      <input type="hidden" name="rows" value="${n}" />
+      <div class="field${err('title') ? ' has-error' : ''}">
+        <label for="title">Recipe name</label>
+        ${err('title') ? html`<p class="error" id="title-err">${err('title')}</p>` : ''}
+        <input id="title" name="title" maxlength="120" value="${v.title || ''}" placeholder="Nana's Victoria sponge" autocomplete="off" ${err('title') ? raw('aria-invalid="true" aria-describedby="title-err"') : ''} />
+      </div>
+      <div class="row3">
+        <div class="field">
+          <label for="t-category">Category</label>
+          <select id="t-category" name="category">${CATEGORIES.map((c) => html`<option ${c === v.category ? raw('selected') : ''}>${c}</option>`)}</select>
+        </div>
+        ${num('serves', 'Serves', '', v.serves ?? 4, true)}
+      </div>
+      <div class="row3">
+        ${num('prep', 'Prep time', '20', v.prep)}
+        ${num('cook', 'Cooking time', '30', v.cook)}
+      </div>
+      <fieldset class="field ingfield${err('ingredients') ? ' has-error' : ''}" id="ingredients">
+        <legend>Ingredients</legend>
+        <p class="hint">Amount, unit, then the ingredient. Leave the amount blank for things like "salt, to taste". Start a line with # for a heading, like "# For the icing".</p>
+        ${err('ingredients') ? html`<p class="error">${err('ingredients')}</p>` : ''}
+        <div class="inghead" aria-hidden="true"><span>Amount</span><span>Unit</span><span>Ingredient</span></div>
+        <div id="ingrows">${Array.from({ length: n }, (_, i) => row(i))}</div>
+        ${n < MAX_ROWS ? html`<button class="btn btn-ghost btn-sm addrow" type="submit" name="action" value="more" formnovalidate>+ More ingredient rows</button>` : ''}
+      </fieldset>
+      <div class="field${err('steps') ? ' has-error' : ''}">
+        <label for="steps">Steps</label>
+        <p class="hint" id="steps-hint">One step per line. We'll number them for you.</p>
+        ${err('steps') ? html`<p class="error" id="steps-err">${err('steps')}</p>` : ''}
+        <textarea id="steps" name="steps" rows="8" maxlength="20000" aria-describedby="steps-hint${err('steps') ? ' steps-err' : ''}" placeholder="${'Preheat the oven to 180C/160C Fan/Gas 4.\nCream the butter and sugar until pale.\nBeat in the eggs, then fold in the flour.'}">${v.steps || ''}</textarea>
+      </div>
+      <div class="field">
+        <label for="from">Where's it from? <span class="opt">(optional)</span></label>
+        <input id="from" name="from" maxlength="80" value="${v.from || ''}" placeholder="Nan's recipe book" />
+      </div>
+      <div class="field">
+        <label for="t-note">A note for the family <span class="opt">(optional)</span></label>
+        <textarea id="t-note" name="note" maxlength="200" rows="2" placeholder="Kids love these. Double the jam!">${v.note || ''}</textarea>
+      </div>
+      <div class="field${err('photo') ? ' has-error' : ''}">
+        <label for="photo">Photo <span class="opt">(optional)</span></label>
+        <p class="hint" id="photo-hint">A JPG, PNG or WebP. We shrink it and remove location details before saving.${v.more || errors.length ? ' If you chose a photo before, choose it again.' : ''}</p>
+        ${err('photo') ? html`<p class="error" id="photo-err">${err('photo')}</p>` : ''}
+        <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-hint${err('photo') ? ' photo-err' : ''}" />
+        <img id="photo-preview" class="photopreview" alt="Your photo" hidden />
+      </div>
+      <button class="btn btn-red" type="submit" name="action" value="save">Save recipe</button>
+    </form>`;
+}
+
+// Strip location and camera details from a JPEG or PNG (the page does this too, but not every browser runs it).
+export function stripPhotoData(bytes) {
+  const b = bytes;
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    const out = [b.subarray(0, 2)];
+    let i = 2;
+    while (i + 4 <= b.length && b[i] === 0xff) {
+      const marker = b[i + 1];
+      if (marker === 0xda) { out.push(b.subarray(i)); break; } // start of image data: keep the rest
+      const len = (b[i + 2] << 8) | b[i + 3];
+      const seg = b.subarray(i, i + 2 + len);
+      // APP1 (Exif/XMP), APP13 (IPTC) and comments can hold location, names and camera details.
+      if (marker !== 0xe1 && marker !== 0xed && marker !== 0xfe) out.push(seg);
+      i += 2 + len;
+    }
+    const total = out.reduce((n, s) => n + s.length, 0);
+    const res = new Uint8Array(total);
+    let o = 0;
+    for (const s of out) { res.set(s, o); o += s.length; }
+    return res;
+  }
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+    const out = [b.subarray(0, 8)];
+    let i = 8;
+    while (i + 12 <= b.length) {
+      const len = ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+      const type = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+      const chunk = b.subarray(i, i + 12 + len);
+      if (!['eXIf', 'tEXt', 'iTXt', 'zTXt'].includes(type)) out.push(chunk);
+      i += 12 + len;
+      if (type === 'IEND') break;
+    }
+    const total = out.reduce((n, s) => n + s.length, 0);
+    const res = new Uint8Array(total);
+    let o = 0;
+    for (const s of out) { res.set(s, o); o += s.length; }
+    return res;
+  }
+  return b;
+}
+
+const photoKind = (b) => (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg'
+  : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 ? 'image/png'
+    : b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50 ? 'image/webp' : null);
+
+function fieldFor(msg) {
+  if (/name/i.test(msg) && !/ingredient/i.test(msg)) return 'title';
+  if (/serves/i.test(msg)) return 'serves';
+  if (/step/i.test(msg)) return 'steps';
+  return 'ingredients';
+}
+
+async function postType(request, env, user, groupId, me, form) {
+  const n = Math.min(MAX_ROWS, Math.max(0, Number(form.get('rows')) || 0));
+  const rows = [];
+  for (let i = 0; i < n; i++) rows.push({ amount: cleanText(form.get(`amount_${i}`), 12), unit: String(form.get(`unit_${i}`) || ''), item: cleanText(form.get(`item_${i}`), 200) });
+  const values = {
+    mode: 'type', rows, title: cleanText(form.get('title'), 120), category: form.get('category'), serves: cleanText(form.get('serves'), 4),
+    prep: cleanText(form.get('prep'), 5), cook: cleanText(form.get('cook'), 5), steps: String(form.get('steps') || '').slice(0, 20000),
+    from: cleanText(form.get('from'), 80), note: cleanText(form.get('note'), 200),
+  };
+  // Headings typed into the ingredient box ("# For the icing") come through as items with no amount.
+  if (form.get('action') === 'more') return getAdd(request, env, user, groupId, null, { values: { ...values, more: true } });
+  const again = (errors) => getAdd(request, env, user, groupId, null, { values, errors });
+
+  const built = buildManualRecipe({
+    title: values.title, category: values.category, serves: values.serves, prepMins: values.prep, cookMins: values.cook,
+    steps: values.steps, from: values.from, note: values.note,
+    ingredients: rows.map((r) => (r.item.startsWith('#') && !r.amount ? { amount: '', unit: '', item: r.item } : r)),
+  }, { categories: CATEGORIES, addedBy: me.display_name, addedOn: '' });
+  if (built.error) return again([{ field: fieldFor(built.error), msg: built.error }]);
+  const r = built.recipe;
+  r.ingredients = r.ingredients.map((l) => l.replace(/^#\s*/, '# '));
+
+  const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE group_id = ?').bind(groupId).first();
+  if (count.n >= MAX_RECIPES_PER_GROUP) return again([{ field: 'title', msg: `Your family has ${MAX_RECIPES_PER_GROUP} recipes, the most we hold for free. Contact us if you need more.` }]);
+
+  const id = randomId(12);
+  let photoKey = null, photoType = null;
+  const file = form.get('photo');
+  if (file && typeof file === 'object' && file.size > 0) {
+    if (file.size > MAX_UPLOAD_BYTES) return again([{ field: 'photo', msg: 'That photo is too big (over 10 MB). Try a smaller one.' }]);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const type = photoKind(bytes);
+    if (!type) return again([{ field: 'photo', msg: "That file isn't a photo we can use. Try a JPG or PNG." }]);
+    if (env.PHOTOS) {
+      photoKey = `g/${groupId}/${id}.${PHOTO_TYPES[type]}`;
+      photoType = type;
+      await env.PHOTOS.put(photoKey, stripPhotoData(bytes), { httpMetadata: { contentType: type } });
+    }
+  }
+
+  const t = now();
+  await env.DB.prepare(
+    `INSERT INTO recipes (id, group_id, title, description, category, tags, prep_mins, cook_mins, total_mins, serves, yield_text,
+       ingredients, steps, source_name, photo_key, photo_type, note, added_by, added_by_name, created_at, updated_at)
+     VALUES (?, ?, ?, '', ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, groupId, r.title, r.category, r.prepMins ?? null, r.cookMins ?? null, r.totalMins ?? null, r.serves ?? null, r.yieldText ?? null,
+    JSON.stringify(r.ingredients), JSON.stringify(r.steps), values.from || `${me.name} family recipe`, photoKey, photoType, r.note || null,
+    user.id, me.display_name, t, t).run();
+  await audit(env, user.id, 'recipe.typed', groupId, { recipe: id });
+  return new Response(null, { status: 303, headers: { Location: `/family/g/${groupId}/r/${id}?done=added`, 'Cache-Control': 'no-store' } });
 }
 
 // Refuse links that point at ourselves or at bare IP addresses / local names.
@@ -147,6 +328,7 @@ async function logFailure(env, pageUrl, problem) {
 export async function postAdd(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
+  if (form.get('mode') === 'type') return postType(request, env, user, groupId, me, form);
   const values = { url: cleanText(form.get('url'), 2000), category: CATEGORIES.includes(form.get('category')) ? form.get('category') : '', note: cleanText(form.get('note'), 200) };
   const again = (msg) => getAdd(request, env, user, groupId, null, { values, errors: [{ field: 'url', msg }] });
   let u;

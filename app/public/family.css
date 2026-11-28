@@ -225,3 +225,24 @@ details.delconfirm summary::-webkit-details-marker { display: none }
   .addtabs { display: flex } .addtabs a { flex: 1; text-align: center; padding: 14px 8px; font-size: 15px }
   details.delconfirm { margin-left: 0 }
 }
+
+/* type it in */
+.row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px }
+.row3 > * { min-width: 0 }
+fieldset.ingfield { border: 0; padding: 0; margin: 0 0 22px; min-width: 0 }
+fieldset.ingfield legend { font-weight: 700; padding: 0; margin: 0 0 4px }
+fieldset.ingfield.has-error { padding-left: 14px }
+.inghead, .ingrow { display: grid; grid-template-columns: 90px 100px minmax(0, 1fr); gap: 8px; align-items: center }
+.inghead { font-size: 13px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; margin: 8px 0 6px; padding-left: 4px }
+.ingrow { margin: 0 0 8px }
+.ingrow input, .ingrow select { padding: 10px; min-height: 44px }
+.addrow { margin-top: 4px }
+.photopreview { width: 160px; height: 120px; object-fit: cover; border-radius: 12px; border: 2px solid var(--ink); margin-top: 10px }
+@media (max-width: 600px) {
+  .row3 { grid-template-columns: 1fr }
+  .inghead, .ingrow { grid-template-columns: 64px 78px minmax(0, 1fr); gap: 6px }
+  .ingrow input, .ingrow select { padding: 8px 6px; font-size: 16px }
+}
+.fam input[type=number] { width: 100%; max-width: 160px; font: 400 1.0625rem/1.4 var(--display); color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 12px 14px; min-height: 48px }
+.fam input[type=file] { font: 600 1rem var(--display); min-height: 44px; max-width: 100% }
+.fam input[type=file]::file-selector-button { font: 700 1rem var(--display); color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 10px 18px; margin-right: 12px; cursor: pointer }

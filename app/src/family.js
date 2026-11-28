@@ -307,7 +307,7 @@ const NAV = [
 ];
 
 // Page shell for everything inside a family: the family's own header, tabs, person menu and footer.
-export async function famPage(env, user, me, { title, active = '', body, status = 200 }) {
+export async function famPage(env, user, me, { title, active = '', body, status = 200, head = '' }) {
   const base = `/family/g/${me.id}`;
   const groups = await groupsFor(env, user.id);
   const current = (key) => (active === key ? raw('aria-current="page" class="on"') : '');
@@ -344,7 +344,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
   const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
     ${NAV.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}</a>`)}
   </nav>`;
-  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: raw('<link rel="stylesheet" href="/family.css" />'), header, footer, after: tabbar });
+  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: html`${raw('<link rel="stylesheet" href="/family.css" />')}${head}`, header, footer, after: tabbar });
 }
 
 const PLACEHOLDER_SNAPS = [

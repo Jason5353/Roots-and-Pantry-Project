@@ -163,3 +163,82 @@ describe('deleting', () => {
     expect((await env.PHOTOS.list({ prefix: `g/${gid}/` })).objects).toHaveLength(0);
   });
 });
+
+const postMultipart = (path, fields, cookie) => {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  return exports.default.fetch(new Request(BASE + path, {
+    method: 'POST', redirect: 'manual',
+    headers: { Origin: BASE, 'Sec-Fetch-Site': 'same-origin', 'CF-Connecting-IP': '198.51.102.7', Cookie: cookie },
+    body: fd,
+  }));
+};
+// A tiny "JPEG" with an Exif (APP1) segment holding a fake location.
+const EXIF_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, 0x47, 0x50, 0x53, 0x21, 0x21, 0x21, 0xff, 0xdb, 0x00, 0x04, 0x01, 0x02, 0xff, 0xda, 0x00, 0x02, 0x09, 0x09, 0xff, 0xd9]);
+const typed = (extra = {}) => ({
+  mode: 'type', rows: '8', title: "Nana's Victoria sponge", category: 'Baking & bread', serves: '8', prep: '20', cook: '25',
+  amount_0: '225', unit_0: 'g', item_0: 'butter, softened',
+  amount_1: '225', unit_1: 'g', item_1: 'caster sugar',
+  amount_2: '4', unit_2: '', item_2: 'eggs',
+  amount_3: '', unit_3: '', item_3: '# For the filling',
+  amount_4: '3', unit_4: 'tbsp', item_4: 'strawberry jam',
+  steps: '1. Heat the oven to 180C.\n2. Cream the butter and sugar.\n\nBake for 25 minutes.',
+  from: "Nan's recipe book", note: 'Always a winner', action: 'save', ...extra,
+});
+
+describe('typing a recipe in', () => {
+  it('shows the form with ingredient rows', async () => {
+    const { cookie, gid } = await startGroup('type1@example.com');
+    const t = await (await get(`/family/g/${gid}/add?mode=type`, cookie)).text();
+    expect(t).toContain('enctype="multipart/form-data"');
+    expect(t).toContain('name="item_7"');
+    expect(t).not.toContain('name="item_8"');
+    expect(t).toContain('/family-add.js');
+  });
+
+  it('saves it with headings, numbered steps tidied, and a photo without its location data', async () => {
+    const { cookie, gid } = await startGroup('type2@example.com', 'Evans', 'Gwen');
+    const r = await postMultipart(`/family/g/${gid}/add`, { ...typed(), photo: new File([EXIF_JPEG], 'cake.jpg', { type: 'image/jpeg' }) }, cookie);
+    expect(r.status).toBe(303);
+    const loc = r.headers.get('Location');
+    const page = await (await get(loc, cookie)).text();
+    expect(page).toContain('<h1>Nana&#39;s Victoria sponge</h1>');
+    expect(page).toContain('225 g butter, softened');
+    expect(page).toContain('<li class="head">For the filling</li>');
+    expect(page).toContain('3 tbsp strawberry jam');
+    expect(page).toContain('<p>Heat the oven to 180C.</p>');
+    expect(page).toContain('Typed in by <b>Gwen</b>');
+    expect(page).toContain('From: Nan&#39;s recipe book');
+    const rid = loc.match(/\/r\/([^?]+)/)[1];
+    const row = await env.DB.prepare('SELECT source_url, serves, total_mins, category FROM recipes WHERE id = ?').bind(rid).first();
+    expect(row).toEqual({ source_url: null, serves: 8, total_mins: 45, category: 'Baking & bread' });
+    const saved = new Uint8Array(await (await get(`/family/g/${gid}/r/${rid}/photo`, cookie)).arrayBuffer());
+    expect(saved.length).toBe(EXIF_JPEG.length - 10);
+    expect(String.fromCharCode(...saved)).not.toContain('GPS');
+  });
+
+  it('keeps what was typed and explains problems', async () => {
+    const { cookie, gid } = await startGroup('type3@example.com');
+    let r = await postMultipart(`/family/g/${gid}/add`, typed({ title: '' }), cookie);
+    expect(r.status).toBe(400);
+    let t = await r.text();
+    expect(t).toContain('Give the recipe a name.');
+    expect(t).toContain('value="strawberry jam"');
+    r = await postMultipart(`/family/g/${gid}/add`, typed({ amount_0: 'lots' }), cookie);
+    expect(await r.text()).toContain('isn&#39;t an amount we can scale');
+    r = await postMultipart(`/family/g/${gid}/add`, typed({ serves: '' }), cookie);
+    expect(await r.text()).toContain('how many it serves');
+    r = await postMultipart(`/family/g/${gid}/add`, { ...typed(), photo: new File([new TextEncoder().encode('not a photo')], 'x.jpg', { type: 'image/jpeg' }) }, cookie);
+    expect(await r.text()).toContain('isn&#39;t a photo we can use');
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE group_id = ?').bind(gid).first()).toEqual({ n: 0 });
+  });
+
+  it('adds more ingredient rows without saving', async () => {
+    const { cookie, gid } = await startGroup('type4@example.com');
+    const r = await postMultipart(`/family/g/${gid}/add`, typed({ action: 'more' }), cookie);
+    const t = await r.text();
+    expect(t).toContain('name="item_12"');
+    expect(t).toContain('value="caster sugar"');
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE group_id = ?').bind(gid).first()).toEqual({ n: 0 });
+  });
+});
