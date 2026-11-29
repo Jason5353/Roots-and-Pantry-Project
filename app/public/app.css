@@ -253,3 +253,12 @@ table.stats thead th { font-size: .85rem }
 table.stats .muted { color: var(--ink-soft) }
 .statsh { font-size: 1.1rem; margin: 22px 0 8px }
 .logo img.mark { display: block; background: none; border-radius: 11px }
+
+/* "How it works" film on the invitation page */
+.film { margin-top: 40px }
+.film h2 { font-size: 24px; margin: 0 0 12px }
+.film figure { margin: 0 }
+.film video { display: block; width: 100%; height: auto; border-radius: 14px; border: 2px solid var(--ink, #1E2A4A); background: #000 }
+.film figcaption { font-size: 14px; color: #4A5268; margin-top: 8px }
+.film .transcript { margin-top: 12px }
+.film .transcript summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center }

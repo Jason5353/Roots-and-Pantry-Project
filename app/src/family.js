@@ -5,6 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY, HOW_IT_WORKS, esc, brandedEmail } from './emailtext.js';
+import { howItWorksFilm } from './howvideo.js';
 import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
 import { facesFor, colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
 import { homeDeals, postDealStat, goToShop, goToOffer } from './localdeals.js';
@@ -636,6 +637,7 @@ export async function joinLink(request, env, user, token) {
         <p class="sub">A free, private recipe book for your family on Roots &amp; Pantry.</p>
         <p>To join, sign in with the email address this invitation was sent to (${maskEmail(inv.email)}). We'll email you a 6-digit code. No password needed.</p>
         <p><a class="btn btn-green" href="/signin?next=/family/join/${token}">Sign in to join</a></p>
+        ${howItWorksFilm()}
       </div>`,
     });
   }

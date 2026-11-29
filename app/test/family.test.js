@@ -123,6 +123,8 @@ describe('invitations', () => {
     expect(row.token_hash).not.toContain(token);
 
     const anon = await (await get(`/family/join/${token}`)).text();
+    expect(anon).toContain('src="/video/how-it-works.mp4"');
+    expect(anon).toContain('Read the transcript');
     expect(anon).toContain('Shah Family Recipes');
     expect(anon).toContain('pr•••@example.com');
     expect(anon).not.toContain('priya@example.com');
