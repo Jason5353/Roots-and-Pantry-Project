@@ -39,3 +39,13 @@ export function brandedEmail(origin, bodyHtml) {
 <p style="max-width:600px;margin:10px auto 0;${font};font-size:11px;color:#56607A;line-height:1.5">${escHtml(COMPANY)}</p>
 </td></tr></table></body></html>`;
 }
+
+// Plain text -> body HTML for brandedEmail: paragraphs on blank lines, <br> on single line breaks,
+// web addresses and email addresses made into links. The company line is dropped (the footer adds it).
+export function textToHtml(text) {
+  const body = String(text).replace(COMPANY, '').trim();
+  const link = (t) => t
+    .replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)"']/g, (u) => `<a href="${u}" style="color:#1E2A4A;word-break:break-all">${u}</a>`)
+    .replace(/(^|[\s(])([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, (m, pre, e) => `${pre}<a href="mailto:${e}" style="color:#1E2A4A">${e}</a>`);
+  return body.split(/\n{2,}/).map((para) => `<p style="margin:0 0 14px">${link(escHtml(para)).replace(/\n/g, '<br>')}</p>`).join('\n');
+}

@@ -14,3 +14,16 @@ describe('brandedEmail', () => {
     expect(h).toContain(COMPANY.replace('&', '&amp;'));
   });
 });
+
+import { textToHtml } from '../src/emailtext.js';
+describe('textToHtml', () => {
+  it('makes paragraphs and links, escapes, and drops the company line', () => {
+    const h = textToHtml(`Hi <Ann>,\n\nSee https://app.rootsandpantry.co.uk/producer.\nOr email hello@rootsandpantry.co.uk\n\n${COMPANY}`);
+    expect(h).toContain('Hi &lt;Ann&gt;,');
+    expect(h).toContain('<a href="https://app.rootsandpantry.co.uk/producer"');
+    expect(h).toContain('producer</a>.');
+    expect(h).toContain('href="mailto:hello@rootsandpantry.co.uk"');
+    expect(h).toContain('<br>');
+    expect(h).not.toContain('BMS Cyber Defence');
+  });
+});

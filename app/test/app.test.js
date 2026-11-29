@@ -13,7 +13,10 @@ const outbox = (to) => env.DB.prepare('SELECT * FROM dev_outbox WHERE to_email =
 async function signIn(email) {
   const r1 = await post('/signin', { email, 'cf-turnstile-response': 'dev-pass', next: '/producer' });
   expect(r1.status).toBe(200);
-  const code = (await outbox(email))[0].subject.match(/(\d{6})/)[1];
+  const codeMail = (await outbox(email))[0];
+  expect(codeMail.body).not.toContain('BMS Cyber Defence'); // code emails stay plain, no branded footer
+  expect(codeMail.body).not.toMatch(/https?:/);
+  const code = codeMail.subject.match(/(\d{6})/)[1];
   const r2 = await post('/signin/code', { email, code, next: '/producer' });
   expect(r2.status).toBe(303);
   return r2.headers.get('Set-Cookie').split(';')[0];

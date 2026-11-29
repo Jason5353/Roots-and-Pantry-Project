@@ -1,6 +1,6 @@
 // Outbound services: Turnstile, Brevo email, rate limits, audit log.
 import { now } from './util.js';
-import { emailHtml as _emailHtml } from './emailtext.js';
+import { brandedEmail, textToHtml, COMPANY } from './emailtext.js';
 
 const isDev = (env) => env.DEV === 'true';
 
@@ -20,11 +20,10 @@ export async function verifyTurnstile(env, token, ip) {
   }
 }
 
-// Plain text by default; pass html: true for an HTML part (company line in small text), or an HTML string.
-// Sign-in code emails stay plain text only.
-const emailHtmlFrom = (text) => _emailHtml(text);
-// Plain-text email only (no HTML, no links needed). Returns true if accepted by Brevo.
-export async function sendEmail(env, { to, subject, text, replyTo, html = null }) {
+// Every email gets an HTML part with the branded footer (brandedEmail), built from the text unless an
+// HTML string is passed. Sign-in and admin code emails pass plain: true and stay plain text with no links.
+export async function sendEmail(env, { to, subject, text, replyTo, html = null, plain = false }) {
+  if (!plain && !text.includes(COMPANY)) text = `${text}\n\n${COMPANY}`;
   if (isDev(env)) {
     await env.DB.prepare('INSERT INTO dev_outbox (to_email, subject, body, reply_to, created_at) VALUES (?, ?, ?, ?, ?)')
       .bind(to, subject, text, replyTo || null, now()).run();
@@ -36,7 +35,7 @@ export async function sendEmail(env, { to, subject, text, replyTo, html = null }
     subject,
     textContent: text,
   };
-  if (html) payload.htmlContent = typeof html === 'string' ? html : emailHtmlFrom(text);
+  if (!plain) payload.htmlContent = typeof html === 'string' ? html : brandedEmail(env.APP_URL || 'https://app.rootsandpantry.co.uk', textToHtml(text));
   if (replyTo) payload.replyTo = { email: replyTo };
   try {
     const r = await fetch('https://api.brevo.com/v3/smtp/email', {

@@ -121,6 +121,7 @@ export async function postSignin(request, env, form) {
     await sendEmail(env, {
       to: email,
       subject: `Your Roots & Pantry code: ${code}`,
+    plain: true,
       text: `Your Roots & Pantry sign-in code is: ${code}\n\nIt works for ${CODE_MINUTES} minutes. Type it into the page you came from.\n\nIf you didn't ask for this, you can ignore this email. Nobody can sign in without the code.\n\nRoots & Pantry\nhello@rootsandpantry.co.uk`,
     });
   }

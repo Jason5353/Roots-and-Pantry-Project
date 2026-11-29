@@ -99,6 +99,7 @@ export async function postConfirmSend(request, env, user, form) {
   await sendEmail(env, {
     to: user.email,
     subject: `Your Roots & Pantry admin code: ${code}`,
+    plain: true,
     text: `Your Roots & Pantry admin code is: ${code}\n\nIt works for ${CODE_MINUTES_VALID} minutes. Type it into the admin page.\n\nIf you didn't ask for this, someone may be using your session. Sign out everywhere by emailing hello@rootsandpantry.co.uk.\n\nRoots & Pantry`,
   });
   await audit(env, user.id, 'admin.code_sent', user.id);
