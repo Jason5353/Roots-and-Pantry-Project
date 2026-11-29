@@ -5,7 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
-import { isChild, isUnder13, pictureOf, BANDS, childrenSection, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren } from './children.js';
+import { isChild, isUnder13, pictureOf, BANDS, childrenSection, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
 import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
 import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
@@ -203,6 +203,10 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     kidslink: 'New child sign-in link made. The old one no longer works.',
     badpin: 'That PIN was too easy to guess, so it wasn\'t changed. Choose another.',
   }[url?.searchParams.get('done')];
+  const tellFlash = child && {
+    told: "Your grown-up has been sent a message. If you can, go and find them now too.",
+    toldmany: "You've sent a lot of messages today, so this one wasn't sent. Please go and find a grown-up now.",
+  }[url?.searchParams.get('done')];
   const full = members.length + invites.length >= MAX_PEOPLE_PER_GROUP;
   const title = bookTitle(me.name);
   const base = `/family/g/${groupId}`;
@@ -220,6 +224,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         : html`Who's in ${title}${admin ? ', and the family settings' : ''}. You're ${me.display_name}${admin ? ', an admin' : ''}.`}</p>
       ${setup ? html`<p>${done}</p>` : ''}
       ${errorList(errors)}
+      ${child ? tellBox(base, tellFlash) : ''}
 
       <section class="panel" aria-labelledby="people-h">
         <h2 id="people-h">People (${members.length})</h2>
@@ -756,6 +761,14 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   }
   if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/welcome$`)))) {
+    const me = await membership(env, m[1], user.id);
+    if (!me) return null;
+    if (method === 'POST') return postWelcome(env, user, me, m[1]);
+    if (method !== 'GET') return null;
+    if (!isChild(me)) return back(`/family/g/${m[1]}`);
+    return famPage(env, user, me, { title: 'Welcome', body: welcomeBody(env, me, `/family/g/${m[1]}`) });
+  }
   if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return dealsPage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/till$`))) && method === 'GET') return tillPage(request, env, user, m[1], m[2]);
@@ -783,6 +796,10 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     if (path.endsWith('/kids-link')) return postNewKidsLink(env, user, me, gid);
     if (path.endsWith('/children')) return postAddChild(env, user, me, gid, form, { rerender: (kidForm) => peoplePage(request, env, user, gid, { kidForm }) });
     return m[3] === 'remove' ? postRemoveChild(env, user, me, gid, m[2]) : postUpdateChild(env, user, me, gid, m[2], form);
+  }
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/tell$`)))) {
+    const me = await membership(env, m[1], user.id);
+    return me ? postTellGrownup(request, env, user, me, m[1], form) : null;
   }
   if ((m = path.match(new RegExp(`^/family/g/${ID}/(invite|me|rename|leave|delete|area)$`)))) {
     const [, gid, act] = m;

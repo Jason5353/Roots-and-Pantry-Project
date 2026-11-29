@@ -371,3 +371,12 @@ body.kidsbody main.wrap { padding-top: 30px }
 .pinform input { width: 100%; font: 700 32px/1 var(--display); letter-spacing: .5em; text-align: center; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px; min-height: 56px }
 .pinform .btn { width: 100% }
 @media (max-width: 600px) { .picgrid { grid-template-columns: repeat(4, minmax(0, 56px)) } }
+
+/* child: one-time safety note and "Tell a grown-up" */
+.kidwelcome { max-width: 640px }
+.kidwelcome .big { font-size: 72px; line-height: 1; margin: 0 0 8px }
+.safelist { list-style: none; padding: 0; margin: 0 0 24px }
+.safelist li { display: flex; gap: 12px; align-items: flex-start; font-size: 1.1rem; padding: 10px 0; border-bottom: 1px solid var(--line, #eadfca) }
+.safelist li .ic { font-size: 1.5rem; line-height: 1.2; flex: none }
+.tellbox { background: var(--yolk-soft); border: 2px solid var(--ink) }
+.tellbox textarea { width: 100% }

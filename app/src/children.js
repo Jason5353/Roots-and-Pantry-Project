@@ -3,7 +3,7 @@
 // Age bands only (no dates of birth): under 13s see no deals; under 18s never see alcohol deals.
 import { html, raw, now, randomId, hmac, safeEqual, clean } from './util.js';
 import { page, errorList, field } from './layout.js';
-import { rateLimit, audit } from './services.js';
+import { rateLimit, audit, sendEmail } from './services.js';
 import { startSession } from './auth.js';
 import { todayUK } from './producer.js';
 
@@ -268,7 +268,7 @@ export async function postKidsPin(request, env, user, key, childId, form) {
     await env.DB.prepare('UPDATE family_members SET pin_fails = 0, pin_locked_until = NULL WHERE group_id = ? AND user_id = ?').bind(g.id, childId).run();
     await env.DB.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(t, childId).run();
     await audit(env, childId, 'signin.child', g.id);
-    return startSession(env, childId, `/family/g/${g.id}`);
+    return startSession(env, childId, c.welcomed_at ? `/family/g/${g.id}` : `/family/g/${g.id}/welcome`);
   }
   const fails = (c.pin_fails || 0) + 1;
   const lock = fails >= PIN_TRIES;
@@ -278,4 +278,79 @@ export async function postKidsPin(request, env, user, key, childId, form) {
     error: lock ? `Too many wrong PINs. Wait ${LOCK_MINUTES} minutes, or ask a grown-up to set a new PIN.` : `That's not the right PIN. ${PIN_TRIES - fails} ${PIN_TRIES - fails === 1 ? 'try' : 'tries'} left.`,
     status: lock ? 429 : 400,
   });
+}
+
+// ---------- the one-time safety note after a child's first sign-in ----------
+
+export function welcomeBody(env, me, base) {
+  const under13 = isUnder13(me);
+  return html`<div class="wrap pagehead kidwelcome">
+    <p class="big" aria-hidden="true">${pictureOf(me.picture)}</p>
+    <h1>Hello ${me.display_name}, welcome in</h1>
+    <p class="sub">This is your family's recipe book. A few things to know:</p>
+    <ul class="safelist">
+      <li><span class="ic" aria-hidden="true">👪</span><span>Only your family can see what you add.</span></li>
+      <li><span class="ic" aria-hidden="true">🔒</span><span>Keep your PIN secret, even from friends.</span></li>
+      <li><span class="ic" aria-hidden="true">📷</span><span>${under13 ? 'Ask a grown-up if you want a photo on a recipe.' : "Don't add photos of people's faces, your school or your home."}</span></li>
+      <li><span class="ic" aria-hidden="true">💛</span><span>If anything upsets or worries you, tell a grown-up. The <b>Tell a grown-up</b> button is always on the Family tab.</span></li>
+    </ul>
+    <form method="post" action="${base}/welcome"><button class="btn btn-red" type="submit">Got it, let's cook</button></form>
+    <p class="note"><a href="${env.SITE_URL}/privacy-for-children/">How we look after your information</a></p>
+  </div>`;
+}
+
+export async function postWelcome(env, user, me, groupId) {
+  if (isChild(me)) await env.DB.prepare('UPDATE family_members SET welcomed_at = ? WHERE group_id = ? AND user_id = ? AND welcomed_at IS NULL').bind(now(), groupId, user.id).run();
+  return back(`/family/g/${groupId}`);
+}
+
+// ---------- "Tell a grown-up" on the child's Family page ----------
+// Emails the parent or carer who added the child (or the family admins if they've left).
+// The child's words are only in the email: never stored.
+
+const TELL_MAX = 500;
+const TELL_PER_DAY = 5;
+
+export function tellBox(base, flash) {
+  return html`<section class="panel tellbox" aria-labelledby="tell-h">
+    <h2 id="tell-h"><span aria-hidden="true">💛</span> Something wrong?</h2>
+    ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
+    <p>If something here upsets or worries you, tell a grown-up you trust. You won't be in trouble.</p>
+    <form method="post" action="${base}/tell" novalidate>
+      <div class="field">
+        <label for="tell-msg">What's wrong? (you don't have to write anything)</label>
+        <textarea id="tell-msg" name="message" rows="3" maxlength="${TELL_MAX}"></textarea>
+      </div>
+      <button class="btn btn-red" type="submit">Tell a grown-up</button>
+    </form>
+  </section>`;
+}
+
+export async function postTellGrownup(request, env, user, me, groupId, form) {
+  const base = `/family/g/${groupId}/people`;
+  if (!isChild(me)) return back(base);
+  const message = clean(form.get("message"), TELL_MAX);
+  if (!(await rateLimit(env, `tell:${user.id}`, TELL_PER_DAY, 86400))) return back(`${base}?done=toldmany#tell-h`);
+  let to = await env.DB.prepare("SELECT u.email, m.display_name FROM family_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.user_id = ? AND m.age_band = 'adult'")
+    .bind(groupId, me.parent_id || '').all().then((r) => r.results);
+  if (!to.length) {
+    to = await env.DB.prepare("SELECT u.email, m.display_name FROM family_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.role = 'admin' AND m.age_band = 'adult'")
+      .bind(groupId).all().then((r) => r.results);
+  }
+  const link = `${env.APP_URL}/family/g/${groupId}/people`;
+  const text = [
+    `${me.display_name} pressed "Tell a grown-up" in ${me.name} Family Recipes.`,
+    '',
+    message ? `What they wrote:\n${message}` : "They didn't write anything.",
+    '',
+    'Please talk to them as soon as you can.',
+    '',
+    'If something in your family recipe book needs removing, you can delete it from the recipe page, or change or remove their account on the Family page:',
+    link,
+    '',
+    `If you need help from us, or want to report something to us, email ${env.NOTIFY_EMAIL}.`,
+  ].join('\n');
+  await Promise.all(to.map((p) => sendEmail(env, { to: p.email, subject: `${me.display_name} wants to talk to you`, text })));
+  await audit(env, user.id, 'child.tell_grownup', groupId);
+  return back(`${base}?done=told#tell-h`);
 }

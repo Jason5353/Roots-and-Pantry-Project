@@ -65,7 +65,7 @@ describe('child accounts', () => {
     expect(picker).toContain(`/kids/${key}/${lily}`);
     expect((await childSignIn(key, lily, '1111')).r.status).toBe(400);
     const { r: ok, cookie: kc } = await childSignIn(key, lily);
-    expect(ok.headers.get('Location')).toBe(`/family/g/${gid}`);
+    expect(ok.headers.get('Location')).toBe(`/family/g/${gid}/welcome`);
     const home = await (await get(`/family/g/${gid}`, kc)).text();
     expect(home).toContain('Signed in as Lily');
     expect(home).not.toContain('Local deals');
@@ -168,5 +168,50 @@ describe('deals by age', () => {
     const teen = await (await get(`/family/g/${gid}/deals`, kc)).text();
     expect(teen).toContain('10% off jam');
     expect(teen).not.toContain('10% off beer');
+  });
+
+  it('shows the safety note once, after the first sign-in', async () => {
+    const { cookie, gid } = await startGroup('kidwel@example.com');
+    const lily = await addChild(cookie, gid, { age_band: 'under13' });
+    const key = await kidsLink(cookie, gid);
+    const { r, cookie: kc } = await childSignIn(key, lily);
+    expect(r.headers.get('Location')).toBe(`/family/g/${gid}/welcome`);
+    const t = await (await get(`/family/g/${gid}/welcome`, kc)).text();
+    expect(t).toContain('welcome in');
+    expect(t).toContain('Keep your PIN secret');
+    expect(t).toContain('Ask a grown-up if you want a photo');
+    const done = await post(`/family/g/${gid}/welcome`, {}, kc);
+    expect(done.headers.get('Location')).toBe(`/family/g/${gid}`);
+    expect((await childSignIn(key, lily)).r.headers.get('Location')).toBe(`/family/g/${gid}`);
+    // grown-ups never see it
+    expect((await get(`/family/g/${gid}/welcome`, cookie)).headers.get('Location')).toBe(`/family/g/${gid}`);
+  });
+
+  it('"Tell a grown-up" emails the parent who added the child, and stores nothing they wrote', async () => {
+    const { cookie, gid } = await startGroup('kidtell@example.com', 'Tells', 'Mum');
+    const sam = await addChild(cookie, gid, { kid_name: 'Sam', age_band: '13-15', picture: 'owl' });
+    const key = await kidsLink(cookie, gid);
+    const { cookie: kc } = await childSignIn(key, sam);
+    const page = await (await get(`/family/g/${gid}/people`, kc)).text();
+    expect(page).toContain('Something wrong?');
+    expect(page).not.toContain('Report a problem');
+    expect(await (await get(`/family/g/${gid}/people`, cookie)).text()).not.toContain('Something wrong?');
+
+    const r = await post(`/family/g/${gid}/tell`, { message: 'A recipe made me sad' }, kc);
+    expect(r.headers.get('Location')).toBe(`/family/g/${gid}/people?done=told#tell-h`);
+    const mail = (await outbox('kidtell@example.com'))[0];
+    expect(mail.subject).toBe('Sam wants to talk to you');
+    expect(mail.body).toContain('A recipe made me sad');
+    const logged = await env.DB.prepare("SELECT * FROM audit_log WHERE action = 'child.tell_grownup'").all();
+    expect(JSON.stringify(logged.results)).not.toContain('sad');
+    expect(await (await get(`/family/g/${gid}/people?done=told`, kc)).text()).toContain('go and find them now');
+
+    // a grown-up pressing it sends nothing
+    const before = (await outbox('kidtell@example.com')).length;
+    await post(`/family/g/${gid}/tell`, { message: 'x' }, cookie);
+    expect((await outbox('kidtell@example.com')).length).toBe(before);
+
+    for (let i = 0; i < 4; i++) await post(`/family/g/${gid}/tell`, {}, kc);
+    expect((await post(`/family/g/${gid}/tell`, {}, kc)).headers.get('Location')).toContain('done=toldmany');
   });
 });
