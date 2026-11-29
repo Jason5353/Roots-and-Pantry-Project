@@ -33,6 +33,7 @@ async function invite(cookie, gid, email, name, role = 'member') {
   const r = await post(`/family/g/${gid}/invite`, { invite_name: name, invite_email: email, role }, cookie);
   expect(r.status).toBe(303);
   const mail = (await outbox(email.toLowerCase()))[0];
+  expect(mail.body).toContain('https://rootsandpantry.co.uk/how-it-works/');
   return { mail, token: mail.body.match(/\/family\/join\/([A-Za-z0-9_-]+)/)[1] };
 }
 

@@ -4,7 +4,7 @@
 import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from './util.js';
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
-import { COMPANY } from './emailtext.js';
+import { COMPANY, HOW_IT_WORKS, esc, brandedEmail } from './emailtext.js';
 import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
 import { facesFor, colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
 import { homeDeals, postDealStat, goToShop, goToOffer } from './localdeals.js';
@@ -536,10 +536,20 @@ export async function comingSoonPage(request, env, user, groupId, key) {
 
 // ---------- invitations ----------
 
-function inviteEmail(origin, { toName, inviter, groupName, email, token }) {
+export function inviteEmail(origin, { toName, inviter, groupName, email, token }) {
+  const book = bookTitle(groupName);
+  const link = `${origin}/family/join/${token}`;
+  const small = 'font-size:13px;color:#4A5268';
   return {
-    subject: `${inviter} invited you to ${bookTitle(groupName)}`,
-    text: `Hi ${toName},\n\n${inviter} has invited you to join ${bookTitle(groupName)} on Roots & Pantry, a free, private recipe book for your family.\n\nTo join, open this link within ${INVITE_DAYS} days:\n${origin}/family/join/${token}\n\nYou'll sign in with this email address (${email}) using a code we email you. No password needed.\n\nNot expecting this? You can ignore it. Nothing happens unless you open the link and sign in.\n\nRoots & Pantry\nhello@rootsandpantry.co.uk\n\n${COMPANY}`,
+    subject: `${inviter} invited you to ${book}`,
+    text: `Hi ${toName},\n\n${inviter} has invited you to join ${book} on Roots & Pantry, a free, private recipe book for your family.\n\nTo join, open this link within ${INVITE_DAYS} days:\n${link}\n\nYou'll sign in with this email address (${email}) using a code we email you. No password needed.\n\nNew to Roots & Pantry? Save family recipes in one place, share a shopping list, and get exclusive deals from independent food producers near you. See how it works:\n${HOW_IT_WORKS}\n\nNot expecting this? You can ignore it. Nothing happens unless you open the link and sign in.\n\nRoots & Pantry\nhello@rootsandpantry.co.uk\n\n${COMPANY}`,
+    html: brandedEmail(origin, `<p style="margin:0 0 14px">Hi ${esc(toName)},</p>
+<p style="margin:0 0 18px">${esc(inviter)} has invited you to join <b>${esc(book)}</b> on Roots &amp; Pantry, a free, private recipe book for your family.</p>
+<p style="margin:0 0 18px"><a href="${link}" style="display:inline-block;background:#D42A17;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Join ${esc(book)}</a></p>
+<p style="margin:0 0 18px;${small}">The link works for ${INVITE_DAYS} days. You'll sign in with this email address (${esc(email)}) using a code we email you. No password needed. If the button doesn't work, copy this link: <a href="${link}" style="color:#1E2A4A;word-break:break-all">${link}</a></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px"><tr><td style="background:#FDF3D0;border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.6">New to Roots &amp; Pantry? Save family recipes in one place, share a shopping list, and get exclusive deals from independent food producers near you.<br><a href="${HOW_IT_WORKS}" style="color:#1E2A4A;font-weight:bold">See how it works</a></td></tr></table>
+<p style="margin:0 0 14px;${small}">Not expecting this? You can ignore it. Nothing happens unless you open the link and sign in.</p>
+<p style="margin:0 0 6px">Roots &amp; Pantry<br><a href="mailto:hello@rootsandpantry.co.uk" style="color:#1E2A4A">hello@rootsandpantry.co.uk</a></p>`),
   };
 }
 
@@ -549,7 +559,7 @@ async function sendInvite(request, env, { inviteId, toName, email, groupName, in
   await env.DB.prepare('UPDATE family_invites SET token_hash = ?, expires_at = ?, created_at = ? WHERE id = ?')
     .bind(await sha256(token), t + INVITE_DAYS * DAY, t, inviteId).run();
   const mail = inviteEmail(new URL(request.url).origin, { toName, inviter, groupName, email, token });
-  await sendEmail(env, { to: email, replyTo: env.NOTIFY_EMAIL, subject: mail.subject, text: mail.text, html: true });
+  await sendEmail(env, { to: email, replyTo: env.NOTIFY_EMAIL, subject: mail.subject, text: mail.text, html: mail.html });
 }
 
 export async function postInvite(request, env, user, groupId, form) {
