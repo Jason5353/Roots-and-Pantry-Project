@@ -252,3 +252,4 @@ table.stats th, table.stats td { text-align: left; padding: 8px 10px; border-bot
 table.stats thead th { font-size: .85rem }
 table.stats .muted { color: var(--ink-soft) }
 .statsh { font-size: 1.1rem; margin: 22px 0 8px }
+.logo img.mark { display: block; background: none; border-radius: 11px }

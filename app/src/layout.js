@@ -56,7 +56,8 @@ export function page(env, { title, user, body, head = '', turnstile = false, sta
   <meta name="robots" content="noindex, nofollow" />
   <title>${title ? `${title} | ` : ''}Roots &amp; Pantry</title>
   <link rel="stylesheet" href="/app.css" />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   ${og ? ogTags(env, og) : ''}
   ${head}
   ${turnstile ? raw('<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>') : ''}
@@ -66,7 +67,7 @@ export function page(env, { title, user, body, head = '', turnstile = false, sta
   ${label}
   ${header || html`<header class="site">
     <div class="wrap">
-      <a href="${env.SITE_URL}" class="logo"><span class="mark" aria-hidden="true">R&amp;P</span><span class="word">Roots <span class="amp">&amp;</span> Pantry</span></a>
+      <a href="${env.SITE_URL}" class="logo"><img class="mark" src="/logo-mark.png" alt="" width="40" height="40" /><span class="word">Roots <span class="amp">&amp;</span> Pantry</span></a>
       <nav class="main" aria-label="Account">
         <a href="/producers">Producers</a>
         <a href="/contact">Contact</a>

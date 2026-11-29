@@ -411,7 +411,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
   const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
     ${nav.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
   </nav>`;
-  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: `fam ${colourClass(me)}`.trim(), head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${child ? '' : raw('<link rel="manifest" href="/manifest.webmanifest" /><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" /><meta name="theme-color" content="#1F7A4D" /><script src="/family-app.js" defer></script>')}${head}`, header, footer, after: tabbar });
+  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: `fam ${colourClass(me)}`.trim(), head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${child ? '' : raw('<link rel="manifest" href="/manifest.webmanifest" /><meta name="theme-color" content="#1F7A4D" /><script src="/family-app.js" defer></script>')}${head}`, header, footer, after: tabbar });
 }
 
 const PLACEHOLDER_SNAPS = [
