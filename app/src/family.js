@@ -470,7 +470,6 @@ export async function familyHomePage(request, env, user, groupId, url) {
           <div class="collage" aria-hidden="true">${shown.length ? shown.map((p, i) => photoSnap(p, `c${i + 1}`)) : PLACEHOLDER_SNAPS.map(blankSnap)}</div>
         </div>
       </section>
-      ${dealsStrip}
       ${count === 0 ? html`<section class="block">
         <div class="wrap empty">
           ${shown.length ? photoSnap(shown[0], 'tilt-l') : blankSnap(['🍳', 'Your first recipe', 'tilt-l'])}
@@ -501,6 +500,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
           ${filtered.length ? html`<div class="grid">${filtered.map((r) => recipeCard(groupId, r, link({}).replace('#all', '')))}</div>` : html`<p class="noresults">Nothing matches that yet. Try another word, or <a href="${base}/add">add a recipe</a>.</p>`}
         </div>
       </section>`}
+      ${dealsStrip}
       ${!filtering && photos.length >= 3 ? html`<section class="strip-wrap" aria-labelledby="kitchen-h">
         <div class="wrap">
           <h2 id="kitchen-h">More from our kitchen</h2>

@@ -463,7 +463,7 @@ body.fam.fc-navy { --pepper: #1E2A4A; --pepper-dark: #121A30 }
 details.pact > summary.btn { gap: 6px }
 
 /* Local deals strip on the family home page */
-.homedeals { padding-top: 8px }
+.homedeals { padding-top: 8px; padding-bottom: 8px }
 .hdhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px }
 .hdhead h2 { margin: 0 }
 .hdlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px }
