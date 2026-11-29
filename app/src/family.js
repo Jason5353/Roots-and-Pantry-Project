@@ -234,7 +234,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     const kid = kidById[m.user_id];
     const canKid = kid && !child && (admin || kid.parent_id === user.id);
     const actions = child ? '' : html`
-      ${canChangePhoto(me, user, m) ? photoForm(base, m, user) : ''}
+      ${canChangePhoto(me, user, { ...m, parent_id: kid?.parent_id }) ? photoForm(base, m, user) : ''}
       ${self && !kid ? html`<details class="pact"><summary class="btn btn-ghost btn-sm">Change your name</summary><div class="pactbody">
         <form method="post" action="${base}/me" class="nameform" novalidate>
           <label for="my-name">Your name in this family</label>

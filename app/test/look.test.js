@@ -50,7 +50,7 @@ describe('making the family book their own', () => {
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM family_photos WHERE group_id = ?').bind(gid).first()).n).toBe(1);
   });
 
-  it('grown-ups set their own photo; admins can set another grown-up\'s; children cannot have one', async () => {
+  it('grown-ups set their own photo; a parent or admin can set a child\'s', async () => {
     const { cookie, gid } = await startGroup('look2@example.com');
     const me = (await env.DB.prepare("SELECT user_id FROM family_members WHERE group_id = ?").bind(gid).first()).user_id;
     const fd = new FormData(); fd.append('photo', photo());
@@ -62,7 +62,13 @@ describe('making the family book their own', () => {
     const lily = (await env.DB.prepare("SELECT user_id FROM family_members WHERE group_id = ? AND display_name = 'Lily'").bind(gid).first()).user_id;
     const fd2 = new FormData(); fd2.append('photo', photo());
     await postMultipart(`/family/g/${gid}/members/${lily}/photo`, fd2, cookie);
-    expect((await env.DB.prepare('SELECT photo_key FROM family_members WHERE user_id = ?').bind(lily).first()).photo_key).toBe(null);
+    expect((await env.DB.prepare('SELECT photo_key FROM family_members WHERE user_id = ?').bind(lily).first()).photo_key).toMatch(/^image\/png\|g\//);
+    const key = (await (await get(`/family/g/${gid}/people`, cookie)).text()).match(/\/kids\/([A-Za-z0-9_-]{20,40})/)[1];
+    const kc = (await post(`/kids/${key}/${lily}`, { pin: '2580' })).headers.get('Set-Cookie').split(';')[0];
+    const before = (await env.DB.prepare('SELECT photo_key FROM family_members WHERE user_id = ?').bind(lily).first()).photo_key;
+    const fd3 = new FormData(); fd3.append('remove', 'yes');
+    await postMultipart(`/family/g/${gid}/members/${lily}/photo`, fd3, kc);
+    expect((await env.DB.prepare('SELECT photo_key FROM family_members WHERE user_id = ?').bind(lily).first()).photo_key).toBe(before);
     const rm = new FormData(); rm.append('remove', 'yes');
     await postMultipart(`/family/g/${gid}/members/${me}/photo`, rm, cookie);
     expect((await env.DB.prepare('SELECT photo_key FROM family_members WHERE user_id = ? AND group_id = ?').bind(me, gid).first()).photo_key).toBe(null);

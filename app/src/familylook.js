@@ -72,10 +72,12 @@ export function categoriesPanel(base, me) {
 }
 
 // ---------- personal photos ----------
-// Grown-ups only: child accounts use their picture (the privacy notice promises no photo of the child).
+// Grown-ups set their own; an admin can set anyone's; for a child, the parent or carer who added them (or an admin).
+// Children never change photos themselves. Their sign-in picture stays the same either way.
 export const memberPhotoUrl = (groupId, m) => (m?.photo_key ? `/family/g/${groupId}/members/${m.user_id}/photo?v=${m.photo_key.slice(-9, -4)}` : '');
 
-export const canChangePhoto = (me, user, target) => target.age_band === 'adult' && (target.user_id === user.id || me.role === 'admin') && me.age_band === 'adult';
+export const canChangePhoto = (me, user, target) => me.age_band === 'adult'
+  && (me.role === 'admin' || (target.age_band === 'adult' ? target.user_id === user.id : target.parent_id === user.id));
 
 export function photoForm(base, m, user) {
   const self = m.user_id === user.id;
@@ -83,7 +85,7 @@ export function photoForm(base, m, user) {
     <div class="pactbody">
       <form method="post" action="${base}/members/${m.user_id}/photo" enctype="multipart/form-data" novalidate>
         <label for="mp-${m.user_id}">${self ? 'Your photo' : `${m.display_name}'s photo`}</label>
-        <p class="hint">A face works best. We shrink it and remove location details. Only your family sees it.</p>
+        <p class="hint">${m.age_band === 'adult' ? 'A face works best.' : 'They still sign in with their picture.'} We shrink it and remove location details. Only your family sees it.</p>
         <input id="mp-${m.user_id}" name="photo" type="file" accept="image/jpeg,image/png,image/webp" data-shrink="600" />
         <button class="btn btn-green btn-sm" type="submit">Save photo</button>
         ${m.photo_key ? html`<button class="btn btn-ghost btn-sm" type="submit" name="remove" value="yes">Remove photo</button>` : ''}
@@ -94,7 +96,7 @@ export function photoForm(base, m, user) {
 
 export async function postMemberPhoto(env, user, me, groupId, targetId, form) {
   const to = `/family/g/${groupId}/people`;
-  const t = await env.DB.prepare('SELECT user_id, age_band, photo_key FROM family_members WHERE group_id = ? AND user_id = ?').bind(groupId, targetId).first();
+  const t = await env.DB.prepare('SELECT user_id, age_band, parent_id, photo_key FROM family_members WHERE group_id = ? AND user_id = ?').bind(groupId, targetId).first();
   if (!t || !canChangePhoto(me, user, t)) return back(to);
   let key = null;
   if (form.get('remove') !== 'yes') {
