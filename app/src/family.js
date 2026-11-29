@@ -5,7 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
-import { isChild, isUnder13, pictureOf, BANDS, childrenSection, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
+import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
 import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
 import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
@@ -181,10 +181,11 @@ export async function postNewGroup(request, env, user, form) {
 export async function peoplePage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200, areaError = '', kidForm = {} } = {}) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const [members, invites, area] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId), familyArea(env, groupId)]);
-  const admin = me.role === 'admin';
   const child = isChild(me);
-  const kids = child ? '' : await childrenSection(request, env, user, me, groupId, kidForm);
+  const [members, invites, area, kids, key] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId), familyArea(env, groupId),
+    childrenOf(env, groupId), child ? null : kidsKeyFor(env, groupId)]);
+  const kidById = Object.fromEntries(kids.map((k) => [k.user_id, k]));
+  const admin = me.role === 'admin';
   const admins = countAdmins(members);
   const err = (f) => errors.find((e) => e.field === f)?.msg;
   const flash = {
@@ -197,7 +198,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     name: 'Your name has been saved.',
     renamed: 'The family name has been saved.',
     area: 'Local deals settings saved.',
-    child: 'Child account added. Open the child sign-in link below on their device.',
+    child: 'Child account added. Open the child sign-in link on their device.',
     childsaved: 'Saved.',
     childremoved: 'Child account removed. Recipes they added stay in the book.',
     kidslink: 'New child sign-in link made. The old one no longer works.',
@@ -212,100 +213,121 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
   const base = `/family/g/${groupId}`;
   const setup = url?.searchParams.get('done') === 'started';
   const done = html`<a class="btn btn-green" href="${base}">Done: go to our recipe book</a>`;
+  const ageTag = (m) => (m.age_band === 'adult' ? html`<span class="role">Adult</span>` : html`<span class="role ${m.age_band === 'under13' ? 'child' : 'teen'}">${BANDS[m.age_band]}</span>`);
+
+  const person = (m) => {
+    const self = m.user_id === user.id;
+    const kid = kidById[m.user_id];
+    const canKid = kid && !child && (admin || kid.parent_id === user.id);
+    const actions = child ? '' : html`
+      ${self && !kid ? html`<details class="pact"><summary class="btn btn-ghost btn-sm">Change your name</summary><div class="pactbody">
+        <form method="post" action="${base}/me" class="nameform" novalidate>
+          <label for="my-name">Your name in this family</label>
+          <input id="my-name" name="display_name" type="text" maxlength="30" value="${me.display_name}" autocomplete="given-name" />
+          <button class="btn btn-green btn-sm" type="submit">Save name</button>
+        </form></div></details>` : ''}
+      ${canKid ? childChangeDetails(base, kid) : ''}
+      ${admin && !self && !kid ? html`<form method="post" action="${base}/members/${m.user_id}/role">
+          <input type="hidden" name="role" value="${m.role === 'admin' ? 'member' : 'admin'}" />
+          <button class="btn btn-ghost btn-sm" type="submit">${m.role === 'admin' ? 'Remove admin' : 'Make admin'}<span class="sr-only">: ${m.display_name}</span></button>
+        </form>
+        <details class="pact"><summary class="btn btn-ghost btn-sm">Remove<span class="sr-only"> ${m.display_name}</span></summary><div class="pactbody">
+          <p>${m.display_name} will stop seeing ${title}. Recipes they added stay.</p>
+          <form method="post" action="${base}/members/${m.user_id}/remove"><button class="btn btn-red btn-sm" type="submit">Remove ${m.display_name} from the family</button></form>
+        </div></details>` : ''}`;
+    return html`<li class="person">
+      <span class="pav">${avatar(m.display_name, m.picture)}</span>
+      <div class="nm"><b>${m.display_name}</b>${self ? ' (you)' : ''}<br />
+        ${m.role === 'admin' ? html`<span class="role admin">Admin</span>` : html`<span class="role">Member</span>`}${ageTag(m)}
+        ${kid ? childMeta(kid) : html`<p class="pmeta">Joined ${fmtDate(m.joined_at)}</p>`}
+      </div>
+      <div class="pbtns">${actions}</div>
+    </li>`;
+  };
+
+  const peoplePanel = html`<section class="panel" aria-labelledby="people-h">
+    <h2 id="people-h">Our people</h2>
+    <ul class="plist">${members.map(person)}
+      ${invites.map((i) => html`<li class="person">
+        <span class="pav">${avatar(i.display_name)}</span>
+        <div class="nm"><b>${i.display_name}</b><br /><span class="role sent">Invite sent</span>${i.role === 'admin' ? html`<span class="role admin">Admin</span>` : ''}
+          <p class="pmeta">${admin ? `${i.email} · ` : ''}link works until ${fmtDate(i.expires_at)}</p></div>
+        ${admin ? html`<div class="pbtns">
+          <form method="post" action="${base}/invites/${i.id}/resend"><button class="btn btn-ghost btn-sm" type="submit">Send again<span class="sr-only"> to ${i.display_name}</span></button></form>
+          <form method="post" action="${base}/invites/${i.id}/cancel"><button class="btn btn-ghost btn-sm" type="submit">Cancel<span class="sr-only"> invitation for ${i.display_name}</span></button></form>
+        </div>` : ''}
+      </li>`)}
+    </ul>
+    ${child ? '' : html`<div class="paddrow">
+      ${admin ? (full ? html`<p class="note">Your group has ${MAX_PEOPLE_PER_GROUP} people (including invitations). <a href="/contact">Contact us</a> if you need more.</p>` : html`<details class="pbig" id="invite" ${errors.some((e) => e.field.startsWith('invite')) ? raw('open') : ''}>
+        <summary class="btn btn-red"><span aria-hidden="true">✉️</span> Invite someone</summary>
+        <div class="pactbody">
+          <h3>Invite someone</h3>
+          <p>They'll get an email with a link. It works for ${INVITE_DAYS} days. They sign in with that email address, so check it's the one they use.</p>
+          <form method="post" action="${base}/invite" novalidate>
+            ${field({ id: 'invite_name', label: 'Their name', value: values.invite_name, autocomplete: 'off', max: 30, hint: 'How the family will see them. They can change it.', error: err('invite_name') })}
+            ${field({ id: 'invite_email', label: 'Their email address', type: 'email', value: values.invite_email, autocomplete: 'off', max: 254, error: err('invite_email') })}
+            ${roleChoice(values.role)}
+            <p class="note">For grown-ups (18 or over). For children, use “Add a child account”: they don't need an email address.</p>
+            <button class="btn btn-red" type="submit">Send invitation</button>
+          </form>
+        </div>
+      </details>`) : ''}
+      ${addChildDetails(env, base, kids.length, kidForm)}
+    </div>
+    <div class="note-child"><span aria-hidden="true">🧒</span> Child accounts are set up by a parent or carer and need no email. Children can add recipes and edit their own, but can't delete anything or invite people. Under 13s never see deals, and nobody under 18 sees alcohol deals.</div>
+    ${kids.length ? kidsLinkBox(request, base, key, admin) : ''}
+    <p class="pmeta">One person can belong to several family books (like a grandparent in each of their children's books) and switch between them from their menu.</p>`}
+  </section>`;
+
+  const bookPanel = html`<section class="panel" aria-labelledby="book-h">
+    <h2 id="book-h">Our family book</h2>
+    ${admin ? html`<form method="post" action="${base}/rename" novalidate>
+      ${field({ id: 'family_name', label: 'Family name', value: values.family_name ?? me.name, autocomplete: 'off', max: 60, hint: `Shown as "${title}".`, error: err('family_name') })}
+      <button class="btn btn-red btn-sm" type="submit">Save name</button>
+    </form>` : html`<p><b>${title}</b></p><p class="note">Only admins can change the family settings.</p>`}
+  </section>`;
+
+  const leavePanel = html`<section class="panel" aria-labelledby="leave-h">
+    <h2 id="leave-h">${admin ? 'Leave or delete' : 'Leave this family'}</h2>
+    ${admin && admins === 1 && members.length > 1
+      ? html`<p>You're the only admin. Make someone else an admin first, then you can leave.</p>`
+      : html`<p>${members.length === 1 ? "You're the only person here, so leaving deletes the group." : "You'll stop seeing this family's recipe book. An admin can invite you back."}</p>
+        <form method="post" action="${base}/leave"><button class="btn btn-ghost" type="submit">${members.length === 1 ? 'Leave and delete the group' : 'Leave this family'}</button></form>`}
+    ${admin ? html`<details class="danger-zone" ${err('confirm') ? raw('open') : ''}>
+      <summary>Delete this family group</summary>
+      <p>This removes the group for everyone, straight away. It can't be undone.</p>
+      <form method="post" action="${base}/delete" novalidate>
+        ${err('confirm') ? html`<p class="error" id="confirm-err">${err('confirm')}</p>` : ''}
+        <div class="check"><input type="checkbox" id="confirm" name="confirm" value="yes" ${err('confirm') ? raw('aria-invalid="true" aria-describedby="confirm-err"') : ''} />
+          <label for="confirm">I understand that ${title} will be deleted${members.length > 1 ? ` for all ${members.length} people in it` : ''}</label></div>
+        <button class="btn btn-red" type="submit">Delete family group</button>
+      </form>
+    </details>` : ''}
+  </section>`;
+
   return famPage(env, user, me, {
     title: 'Family',
     active: 'family',
     status: errors.length || kidForm.errors?.length ? 400 : status,
-    body: html`<div class="wrap pagehead dash">
+    body: html`<div class="wrap pagehead">
       ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
-      <h1>${setup ? 'Now invite your family' : 'Our family'}</h1>
+      <h1>${setup ? 'Now invite your family' : child ? 'Our family' : 'Make it yours'}</h1>
       <p class="sub">${setup
         ? html`${title} is ready. Invite as many people as you like now, or later from here. When you're finished, press Done.`
-        : html`Who's in ${title}${admin ? ', and the family settings' : ''}. You're ${me.display_name}${admin ? ', an admin' : ''}.`}</p>
+        : child ? html`Who's in ${title}.` : html`Name your family book and set up your people.${admin ? '' : ' Only admins can change the family settings.'}`}</p>
       ${setup ? html`<p>${done}</p>` : ''}
       ${errorList(errors)}
-      ${child ? tellBox(base, tellFlash) : ''}
-
-      <section class="panel" aria-labelledby="people-h">
-        <h2 id="people-h">People (${members.length})</h2>
-        <ul class="rows">${members.map((m) => {
-          const self = m.user_id === user.id;
-          return html`<li>
-            <p class="row-title">${m.age_band !== 'adult' ? html`<span class="kidpic" aria-hidden="true">${pictureOf(m.picture)}</span> ` : ''}<b>${m.display_name}</b>${self ? ' (you)' : ''} ${m.role === 'admin' ? html`<span class="tag">Admin</span>` : ''}${m.age_band !== 'adult' ? html`<span class="tag">Child · ${BANDS[m.age_band]}</span>` : ''}</p>
-            <p class="row-meta">Joined ${fmtDate(m.joined_at)}</p>
-            ${m.age_band !== 'adult' ? '' : self && !child ? html`<form method="post" action="${base}/me" class="nameform" novalidate>
-                <label for="my-name">Your name in this family</label>
-                <input id="my-name" name="display_name" type="text" maxlength="30" value="${me.display_name}" autocomplete="given-name" />
-                <button class="btn btn-ghost btn-sm" type="submit">Save name</button>
-              </form>`
-              : self ? '' : admin ? html`<details class="deal-actions"><summary>Change ${m.display_name}<span class="sr-only">'s access</span></summary>
-                <form method="post" action="${base}/members/${m.user_id}/role">
-                  <input type="hidden" name="role" value="${m.role === 'admin' ? 'member' : 'admin'}" />
-                  <button class="btn btn-ghost btn-sm" type="submit">${m.role === 'admin' ? 'Make a member (not admin)' : 'Make an admin'}<span class="sr-only">: ${m.display_name}</span></button>
-                </form>
-                <form method="post" action="${base}/members/${m.user_id}/remove">
-                  <button class="btn btn-ghost btn-sm" type="submit">Remove from family<span class="sr-only">: ${m.display_name}</span></button>
-                </form>
-              </details>` : ''}
-          </li>`;
-        })}</ul>
-
-        ${invites.length ? html`<h3>Invited, not joined yet</h3>
-        <ul class="rows">${invites.map((i) => html`<li>
-          <p class="row-title"><b>${i.display_name}</b> ${i.role === 'admin' ? html`<span class="tag">Admin</span>` : ''}</p>
-          <p class="row-meta">${admin ? `${i.email} · ` : ''}link works until ${fmtDate(i.expires_at)}</p>
-          ${admin ? html`<div class="deal-actions">
-            <form method="post" action="${base}/invites/${i.id}/resend"><button class="btn btn-ghost btn-sm" type="submit">Send again<span class="sr-only"> to ${i.display_name}</span></button></form>
-            <form method="post" action="${base}/invites/${i.id}/cancel"><button class="btn btn-ghost btn-sm" type="submit">Cancel invitation<span class="sr-only"> for ${i.display_name}</span></button></form>
-          </div>` : ''}
-        </li>`)}</ul>` : ''}
-      </section>
-
-      ${kids}
-
-      ${admin ? html`<section class="panel" aria-labelledby="invite-h">
-        <h2 id="invite-h">Invite someone</h2>
-        ${full ? html`<p>Your group has ${MAX_PEOPLE_PER_GROUP} people (including invitations). <a href="/contact">Contact us</a> if you need more.</p>` : html`
-        <p>They'll get an email with a link. It works for ${INVITE_DAYS} days. They sign in with that email address, so check it's the one they use.</p>
-        <form method="post" action="${base}/invite" novalidate>
-          ${field({ id: 'invite_name', label: 'Their name', value: values.invite_name, autocomplete: 'off', max: 30, hint: 'How the family will see them. They can change it.', error: err('invite_name') })}
-          ${field({ id: 'invite_email', label: 'Their email address', type: 'email', value: values.invite_email, autocomplete: 'off', max: 254, error: err('invite_email') })}
-          ${roleChoice(values.role)}
-          <p class="note">Invite grown-ups (18 or over) here. For children, use “+ Add a child” above: they don't need an email address.</p>
-          <button class="btn btn-green" type="submit">Send invitation</button>
-        </form>`}
-      </section>
-      <p class="done-row">${done}</p>
-
-      ${areaSettings(base, area || {}, values, areaError)}
-
-      <section class="panel" aria-labelledby="settings-h">
-        <h2 id="settings-h">Family settings</h2>
-        <form method="post" action="${base}/rename" novalidate>
-          ${field({ id: 'family_name', label: 'Family name', value: values.family_name ?? me.name, autocomplete: 'off', max: 60, hint: `Shown as "${title}".`, error: err('family_name') })}
-          <button class="btn btn-ghost" type="submit">Save family name</button>
-        </form>
-        <details class="danger-zone">
-          <summary>Delete this family group</summary>
-          <p>This removes the group for everyone, straight away. It can't be undone.</p>
-          <form method="post" action="${base}/delete" novalidate>
-            ${err('confirm') ? html`<p class="error" id="confirm-err">${err('confirm')}</p>` : ''}
-            <div class="check"><input type="checkbox" id="confirm" name="confirm" value="yes" ${err('confirm') ? raw('aria-invalid="true" aria-describedby="confirm-err"') : ''} />
-              <label for="confirm">I understand that ${title} will be deleted${members.length > 1 ? ` for all ${members.length} people in it` : ''}</label></div>
-            <button class="btn btn-red" type="submit">Delete family group</button>
-          </form>
-        </details>
-      </section>` : ''}
-
-      ${child ? '' : html`<section class="panel" aria-labelledby="leave-h">
-        <h2 id="leave-h">Leave this family</h2>
-        ${admin && admins === 1 && members.length > 1
-          ? html`<p>You're the only admin. Make someone else an admin first, then you can leave.</p>`
-          : html`<p>${members.length === 1 ? "You're the only person here, so leaving deletes the group." : "You'll stop seeing this family's recipe book. An admin can invite you back."}</p>
-            <form method="post" action="${base}/leave"><button class="btn btn-ghost" type="submit">${members.length === 1 ? 'Leave and delete the group' : 'Leave this family'}</button></form>`}
-      </section>`}
-      ${admin ? '' : html`<p class="done-row">${done}</p>`}
-    </div>`,
+    </div>
+    ${child ? html`<div class="wrap famone">${tellBox(base, tellFlash)}${peoplePanel}</div>` : html`<div class="wrap famgrid">
+      <div class="famcol">
+        ${bookPanel}
+        ${admin ? areaSettings(base, area || {}, values, areaError) : ''}
+        ${leavePanel}
+      </div>
+      ${peoplePanel}
+    </div>
+    <div class="wrap"><p class="done-row">${done}</p></div>`}`,
   });
 }
 

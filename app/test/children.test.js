@@ -56,7 +56,7 @@ describe('child accounts', () => {
     expect(user.role).toBe('child');
     expect(user.email).toMatch(/@child\.invalid$/);
     const page = await (await get(`/family/g/${gid}/people`, cookie)).text();
-    expect(page).toContain('Child · Under 13');
+    expect(page).toContain('<span class="role child">Under 13</span>');
     expect(page).toContain('Child sign-in link');
 
     const key = await kidsLink(cookie, gid);

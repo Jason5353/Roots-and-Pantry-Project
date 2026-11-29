@@ -67,47 +67,45 @@ function movesOnField(id, value, err) {
   </div>`;
 }
 
-export async function childrenSection(request, env, user, me, groupId, { values = {}, errors = [] } = {}) {
-  const base = `/family/g/${groupId}`;
-  const [children, key] = await Promise.all([childrenOf(env, groupId), kidsKey(env, groupId)]);
-  const admin = me.role === 'admin';
-  const err = (f) => errors.find((e) => e.field === f)?.msg;
-  const link = `${new URL(request.url).origin}/kids/${key}`;
+// ---------- pieces of the Family page (grown-ups only) ----------
+
+export const kidsKeyFor = kidsKey;
+
+export function childChangeDetails(base, c) {
+  return html`<details class="pact"><summary class="btn btn-ghost btn-sm">Change<span class="sr-only"> ${c.display_name}'s child account</span></summary>
+    <div class="pactbody">
+      <form method="post" action="${base}/children/${c.user_id}" novalidate>
+        ${field({ id: `name-${c.user_id}`, label: 'Name', value: c.display_name, max: 30, autocomplete: 'off' })}
+        ${bandChoice(`band-${c.user_id}`, c.age_band)}
+        ${movesOnField(`moves-${c.user_id}`, c.band_moves_on)}
+        ${pictureChoice('picture', c.picture, `pic-${c.user_id}`)}
+        ${field({ id: `pin-${c.user_id}`, label: 'New PIN', required: false, hint: 'Leave empty to keep their PIN.', inputmode: 'numeric', max: 4, autocomplete: 'off' })}
+        <button class="btn btn-green btn-sm" type="submit">Save changes<span class="sr-only"> for ${c.display_name}</span></button>
+      </form>
+      <form method="post" action="${base}/children/${c.user_id}/remove">
+        <button class="btn btn-ghost btn-sm btn-del" type="submit">Remove ${c.display_name}'s account</button>
+      </form>
+    </div>
+  </details>`;
+}
+
+export function childMeta(c) {
   const today = todayUK();
-  return html`<section class="panel" aria-labelledby="kids-h">
-    <h2 id="kids-h">Children</h2>
-    <p>Children don't need an email address. They sign in on a family phone or tablet by tapping their picture and typing a 4-digit PIN. They can add recipes, edit their own, and use the shopping list. They can't delete anything or invite people. Under 13s don't see any deals, and nobody under 18 sees alcohol deals.</p>
-    ${children.length ? html`<ul class="rows">${children.map((c) => {
-      const canManage = admin || c.parent_id === user.id;
-      return html`<li>
-        <p class="row-title"><span class="kidpic" aria-hidden="true">${pictureOf(c.picture)}</span> <b>${c.display_name}</b> <span class="tag">${BANDS[c.age_band]}</span></p>
-        <p class="row-meta">${c.parent_name ? `Added by ${c.parent_name}` : ''}${c.band_moves_on ? ` · moves up on ${fmtDate(c.band_moves_on)}` : ''}${c.pin_locked_until > now() ? ' · locked after wrong PINs, try again later or set a new PIN' : ''}</p>
-        ${c.age_band === '16-17' && c.band_moves_on && c.band_moves_on <= today ? html`<p class="note">${c.display_name} may be 18 now. Invite them by email to give them their own grown-up account, then remove this child account.</p>` : ''}
-        ${canManage ? html`<details class="deal-actions"><summary>Change ${c.display_name}<span class="sr-only">'s child account</span></summary>
-          <form method="post" action="${base}/children/${c.user_id}" novalidate>
-            ${field({ id: `name-${c.user_id}`, label: 'Name', value: c.display_name, max: 30, autocomplete: 'off' })}
-            ${bandChoice(`band-${c.user_id}`, c.age_band)}
-            ${movesOnField(`moves-${c.user_id}`, c.band_moves_on)}
-            ${pictureChoice('picture', c.picture, `pic-${c.user_id}`)}
-            ${field({ id: `pin-${c.user_id}`, label: 'New PIN', required: false, hint: 'Leave empty to keep their PIN.', inputmode: 'numeric', max: 4, autocomplete: 'off' })}
-            <button class="btn btn-ghost btn-sm" type="submit">Save changes<span class="sr-only"> for ${c.display_name}</span></button>
-          </form>
-          <form method="post" action="${base}/children/${c.user_id}/remove">
-            <button class="btn btn-ghost btn-sm btn-del" type="submit">Remove ${c.display_name}'s account</button>
-          </form>
-        </details>` : ''}
-      </li>`;
-    })}</ul>
-    <div class="kidslink">
-      <p><b>Child sign-in link.</b> Open it on your child's phone or tablet and add it to the home screen. They'll pick their picture and type their PIN.</p>
-      <p class="linkbox"><a href="${link}">${link}</a></p>
-      ${admin ? html`<form method="post" action="${base}/kids-link"><button class="btn btn-ghost btn-sm" type="submit">Make a new link (the old one stops working)</button></form>` : ''}
-    </div>` : ''}
-    ${children.length < MAX_CHILDREN ? html`<details class="addkid" ${errors.length ? raw('open') : ''}>
-      <summary class="btn btn-ghost">+ Add a child</summary>
+  return html`<p class="pmeta">Picture login${c.parent_name ? ` · looked after by ${c.parent_name}` : ''}${c.band_moves_on ? ` · moves up on ${fmtDate(c.band_moves_on)}` : ''}${c.pin_locked_until > now() ? ' · locked after wrong PINs' : ''}</p>
+    ${c.age_band === '16-17' && c.band_moves_on && c.band_moves_on <= today ? html`<p class="note">${c.display_name} may be 18 now. Invite them by email to give them their own grown-up account, then remove this child account.</p>` : ''}`;
+}
+
+export function addChildDetails(env, base, count, { values = {}, errors = [] } = {}) {
+  if (count >= MAX_CHILDREN) return html`<p class="note">A family can have up to ${MAX_CHILDREN} child accounts.</p>`;
+  const err = (f) => errors.find((e) => e.field === f)?.msg;
+  return html`<details class="pbig" id="addchild" ${errors.length ? raw('open') : ''}>
+    <summary class="btn btn-ghost"><span aria-hidden="true">🧒</span> Add a child account</summary>
+    <div class="pactbody">
+      <h3>Add a child account</h3>
+      <p>Children don't need an email address. They sign in on a family phone or tablet by tapping their picture and typing a PIN.</p>
       ${errorList(errors)}
       <form method="post" action="${base}/children" novalidate>
-        ${field({ id: 'kid_name', label: 'Their name', value: values.kid_name, max: 30, autocomplete: 'off', hint: 'How the family sees them, like Lily.', error: err('kid_name') })}
+        ${field({ id: 'kid_name', label: "Child's first name", value: values.kid_name, max: 30, autocomplete: 'off', hint: 'How the family sees them, like Lily.', error: err('kid_name') })}
         ${bandChoice('kid_band', values.age_band || 'under13')}
         ${movesOnField('kid_moves', values.band_moves_on, err('kid_moves'))}
         ${err('picture') ? html`<p class="error" id="picture">${err('picture')}</p>` : ''}
@@ -116,10 +114,19 @@ export async function childrenSection(request, env, user, me, groupId, { values 
         <div class="check"><input type="checkbox" id="kid_ok" name="kid_ok" value="yes" ${values.kid_ok ? raw('checked') : ''} /><label for="kid_ok">I'm their parent or carer (or have their permission), and I agree to the children section of the <a href="${env.SITE_URL}/family-terms/#children">family terms</a>.</label></div>
         <p class="note">There's a <a href="${env.SITE_URL}/privacy-for-children/">children's version of our privacy notice</a> you can read with them.</p>
         ${err('kid_ok') ? html`<p class="error" id="kid_ok-err">${err('kid_ok')}</p>` : ''}
-        <button class="btn btn-green" type="submit">Add child</button>
+        <button class="btn btn-red" type="submit">Create account</button>
       </form>
-    </details>` : html`<p class="note">A family can have up to ${MAX_CHILDREN} child accounts.</p>`}
-  </section>`;
+    </div>
+  </details>`;
+}
+
+export function kidsLinkBox(request, base, key, admin) {
+  const link = `${new URL(request.url).origin}/kids/${key}`;
+  return html`<div class="kidslink">
+    <p><b>Child sign-in link.</b> Open it on your child's phone or tablet and add it to the home screen. They tap their picture and type their PIN.</p>
+    <p class="linkbox"><a href="${link}">${link}</a></p>
+    ${admin ? html`<form method="post" action="${base}/kids-link"><button class="btn btn-ghost btn-sm" type="submit">Make a new link (the old one stops working)</button></form>` : ''}
+  </div>`;
 }
 
 const badPin = (pin) => !/^\d{4}$/.test(pin) ? 'Enter 4 numbers' : ['0000', '1111', '1234', '4321', '2222', '9999', '1212'].includes(pin) ? 'Choose a PIN that is harder to guess' : '';
@@ -230,6 +237,7 @@ export async function kidsPicker(request, env, user, key) {
   return kidsPage(env, `${g.name} Family Recipes`, html`
     <p class="kidsfam">${g.name} Family <span>Recipes</span></p>
     <h1>Who's cooking?</h1>
+    ${user && user.role !== 'child' ? html`<p class="flash" role="status">You're signed in as ${user.display_name || user.email} on this device. If a child signs in here, you'll be signed out. On a shared tablet that's fine: sign back in with your email when you need to.</p>` : ''}
     ${children.length ? html`<ul class="kidpick">${children.map((c) => html`<li><a href="/kids/${key}/${c.user_id}"><span class="big" aria-hidden="true">${pictureOf(c.picture)}</span>${c.display_name}</a></li>`)}</ul>`
       : html`<p>No child accounts yet. A grown-up can add them on the Family page.</p>`}
     <p class="note">Not a child? <a href="/signin">Sign in with your email</a>. · <a href="${env.SITE_URL}/privacy-for-children/">How we look after your information</a></p>`);
