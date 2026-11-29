@@ -56,7 +56,7 @@ async function handle(request, env, ctx) {
   if (method === 'POST') {
     if (!sameOrigin(request, url)) return new Response('Forbidden', { status: 403 });
     const len = Number(request.headers.get('Content-Length') || 0);
-    const limit = path === '/admin/outreach/import' ? MAX_IMPORT_BODY : /^\/family\/g\/[A-Za-z0-9_-]+\/add$/.test(path) ? MAX_PHOTO_BODY : MAX_BODY;
+    const limit = path === '/admin/outreach/import' ? MAX_IMPORT_BODY : /^\/family\/g\/[A-Za-z0-9_-]+\/(add|r\/[A-Za-z0-9_-]+\/edit)$/.test(path) ? MAX_PHOTO_BODY : MAX_BODY;
     if (len > limit) return new Response('Too large', { status: 413 });
     const type = request.headers.get('Content-Type') || '';
     if (!type.startsWith('application/x-www-form-urlencoded') && !type.startsWith('multipart/form-data')) return new Response('Unsupported', { status: 415 });

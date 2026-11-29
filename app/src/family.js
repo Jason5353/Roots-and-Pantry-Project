@@ -5,7 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
-import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, recipePage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
+import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
 
 export const familyOpen = (env) => env.FAMILY_SIGNUP_OPEN === 'true';
 
@@ -724,8 +724,9 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
   if ((m = path.match(new RegExp(`^/family/g/${ID}/(favourites|list|deals)$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], { favourites: 'favs', list: 'list', deals: 'deals' }[m[2]]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/add$`)))) return method === 'GET' ? getAdd(request, env, user, m[1], url) : postAdd(request, env, user, m[1], form);
-  if ((m = path.match(new RegExp(`^/family/g/${ID}/r/${ID}(?:/(photo|delete))?$`)))) {
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/r/${ID}(?:/(photo|delete|edit))?$`)))) {
     const [, gid, rid, act] = m;
+    if (act === 'edit') return method === 'GET' ? getEdit(request, env, user, gid, rid) : postEdit(request, env, user, gid, rid, form);
     if (method === 'GET' && !act) return recipePage(request, env, user, gid, rid, url);
     if (method === 'GET' && act === 'photo') return recipePhoto(request, env, user, gid, rid);
     if (method === 'POST' && act === 'delete') return postDeleteRecipe(request, env, user, gid, rid);

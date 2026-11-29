@@ -244,3 +244,88 @@ describe('typing a recipe in', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE group_id = ?').bind(gid).first()).toEqual({ n: 0 });
   });
 });
+
+describe('editing', () => {
+  async function typedRecipe(cookie, gid, extra = {}) {
+    const r = await postMultipart(`/family/g/${gid}/add`, { ...typed(), photo: new File([EXIF_JPEG], 'cake.jpg', { type: 'image/jpeg' }), ...extra }, cookie);
+    return r.headers.get('Location').match(/\/r\/([^?]+)/)[1];
+  }
+
+  it('fills the form from the recipe, saves changes and swaps the photo', async () => {
+    const { cookie, gid } = await startGroup('edit1@example.com', 'Lewis', 'Jason');
+    const rid = await typedRecipe(cookie, gid);
+    const page = await (await get(`/family/g/${gid}/r/${rid}`, cookie)).text();
+    expect(page).toContain(`href="/family/g/${gid}/r/${rid}/edit">Edit</a>`);
+    const form = await (await get(`/family/g/${gid}/r/${rid}/edit`, cookie)).text();
+    expect(form).toContain('Edit recipe');
+    expect(form).toContain('value="Nana&#39;s Victoria sponge"');
+    expect(form).toContain('value="caster sugar"');
+    expect(form).toContain('value="# For the filling"');
+    expect(form).toContain('Heat the oven to 180C.\nCream the butter and sugar.');
+    expect(form).toContain('value="Nan&#39;s recipe book"');
+    expect(form).toContain('Remove this photo');
+    expect(form).toContain('Save changes');
+    const oldKey = (await env.DB.prepare('SELECT photo_key FROM recipes WHERE id = ?').bind(rid).first()).photo_key;
+
+    const r = await postMultipart(`/family/g/${gid}/r/${rid}/edit`, { ...typed({ title: 'Victoria sponge (gluten free)', serves: '10', amount_1: '200' }), photo: new File([JPEG], 'new.jpg', { type: 'image/jpeg' }) }, cookie);
+    expect(r.headers.get('Location')).toBe(`/family/g/${gid}/r/${rid}?done=edited`);
+    const after = await (await get(`/family/g/${gid}/r/${rid}?done=edited`, cookie)).text();
+    expect(after).toContain('Changes saved.');
+    expect(after).toContain('<h1>Victoria sponge (gluten free)</h1>');
+    expect(after).toContain('200 g caster sugar');
+    expect(after).toContain('Added by <b>Jason</b>');
+    const row = await env.DB.prepare('SELECT photo_key, serves, created_at, updated_at FROM recipes WHERE id = ?').bind(rid).first();
+    expect(row.serves).toBe(10);
+    expect(row.photo_key).not.toBe(oldKey);
+    expect(await env.PHOTOS.head(oldKey)).toBeNull();
+    expect(new Uint8Array(await (await get(`/family/g/${gid}/r/${rid}/photo`, cookie)).arrayBuffer())).toEqual(JPEG);
+  });
+
+  it('can remove the photo, and keeps what was typed when something is wrong', async () => {
+    const { cookie, gid } = await startGroup('edit2@example.com');
+    const rid = await typedRecipe(cookie, gid);
+    const key = (await env.DB.prepare('SELECT photo_key FROM recipes WHERE id = ?').bind(rid).first()).photo_key;
+    const bad = await postMultipart(`/family/g/${gid}/r/${rid}/edit`, typed({ title: 'New name', steps: '' }), cookie);
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain('value="New name"');
+    await postMultipart(`/family/g/${gid}/r/${rid}/edit`, typed({ remove_photo: 'yes' }), cookie);
+    expect((await env.DB.prepare('SELECT photo_key FROM recipes WHERE id = ?').bind(rid).first()).photo_key).toBeNull();
+    expect(await env.PHOTOS.head(key)).toBeNull();
+    expect((await get(`/family/g/${gid}/r/${rid}/photo`, cookie)).status).toBe(404);
+  });
+
+  it('a linked recipe keeps its link and credit', async () => {
+    const { cookie, gid } = await startGroup('edit3@example.com');
+    fakeWeb({ [PAGE]: bbc, 'https://images.example.com/honey-chicken.jpg': JPEG });
+    const rid = (await post(`/family/g/${gid}/add`, { url: PAGE }, cookie)).headers.get('Location').match(/\/r\/([^?]+)/)[1];
+    const form = await (await get(`/family/g/${gid}/r/${rid}/edit`, cookie)).text();
+    expect(form).toContain('The link and credit stay as they are');
+    expect(form).not.toContain('id="from"');
+    expect(form).toContain('value="skinless chicken breasts, cut into chunks"');
+    await postMultipart(`/family/g/${gid}/r/${rid}/edit`, {
+      mode: 'type', rows: '4', title: 'Honey chicken', category: 'Dinners', serves: '4', steps: 'Toss the chicken.\nFry it.',
+      amount_0: '6', unit_0: '', item_0: 'skinless chicken breasts', action: 'save',
+    }, cookie);
+    const row = await env.DB.prepare('SELECT source_url, source_name, ingredients, photo_key FROM recipes WHERE id = ?').bind(rid).first();
+    expect(row.source_url).toBe(PAGE);
+    expect(row.source_name).toBe('BBC Good Food');
+    expect(JSON.parse(row.ingredients)).toEqual(['6 skinless chicken breasts']);
+    expect(row.photo_key).not.toBeNull();
+  });
+
+  it('only the person who added it, or an admin, can edit', async () => {
+    const { cookie, gid } = await startGroup('edit4@example.com', 'Reed', 'Al');
+    const member = await addMember(cookie, gid, 'edit5@example.com', 'Bo');
+    const rid = await typedRecipe(cookie, gid);
+    expect(await (await get(`/family/g/${gid}/r/${rid}`, member)).text()).not.toContain('/edit">Edit</a>');
+    expect((await get(`/family/g/${gid}/r/${rid}/edit`, member)).status).toBe(303);
+    await postMultipart(`/family/g/${gid}/r/${rid}/edit`, typed({ title: 'Hacked' }), member);
+    expect((await env.DB.prepare('SELECT title FROM recipes WHERE id = ?').bind(rid).first()).title).toBe("Nana's Victoria sponge");
+    // Bo's own recipe: Bo can edit it, and so can Al (admin).
+    const bos = await typedRecipe(member, gid, { title: 'Bo bake' });
+    expect((await get(`/family/g/${gid}/r/${bos}/edit`, member)).status).toBe(200);
+    expect((await get(`/family/g/${gid}/r/${bos}/edit`, cookie)).status).toBe(200);
+    const stranger = await signIn('edit6@example.com');
+    expect((await get(`/family/g/${gid}/r/${bos}/edit`, stranger)).status).toBe(404);
+  });
+});

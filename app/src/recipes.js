@@ -6,7 +6,7 @@ import { errorList } from './layout.js';
 import { rateLimit, audit } from './services.js';
 import { famPage, membership, avatar } from './family.js';
 import { extractRecipe, pickCategory, pickTags, normaliseUrl } from './importer/parse.js';
-import { buildManualRecipe, UNITS } from './importer/manual.js';
+import { buildManualRecipe, UNITS, splitIngredient } from './importer/manual.js';
 
 export const CATEGORIES = ['Dinners', 'Sunday roast & sides', 'Light bites & lunch', 'Breakfast & brunch', 'Baking & bread', 'Desserts & treats', 'Drinks'];
 export const MAX_RECIPES_PER_GROUP = 250; // fair use, stated in the FAQ
@@ -112,16 +112,17 @@ export async function getAdd(request, env, user, groupId, url, { values = {}, er
 
 // ---------- type it in ----------
 
-function typeForm(env, base, me, v, errors) {
+function typeForm(env, base, me, v, errors, opts = {}) {
+  const editing = opts.recipe || null;
   const err = (f) => errors.find((e) => e.field === f)?.msg;
   const rows = v.rows?.length ? v.rows : [];
   const n = Math.min(MAX_ROWS, Math.max(START_ROWS, rows.length + (v.more ? MORE_ROWS : 0)));
   const row = (i) => {
     const r = rows[i] || {};
     return html`<div class="ingrow">
-      <input name="amount_${i}" id="amount_${i}" inputmode="decimal" maxlength="12" value="${r.amount || ''}" ${i === 0 ? raw('placeholder="310"') : ''} aria-label="Amount, ingredient ${i + 1}" autocomplete="off" />
+      <input name="amount_${i}" id="amount_${i}" inputmode="decimal" maxlength="12" value="${r.amount || ''}" ${i === 0 && !editing ? raw('placeholder="310"') : ''} aria-label="Amount, ingredient ${i + 1}" autocomplete="off" />
       <select name="unit_${i}" aria-label="Unit, ingredient ${i + 1}">${UNITS.map((u) => html`<option value="${u}" ${u === (r.unit || '') ? raw('selected') : ''}>${u || '–'}</option>`)}</select>
-      <input name="item_${i}" id="item_${i}" maxlength="200" value="${r.item || ''}" ${i === 0 ? raw('placeholder="plain flour"') : ''} aria-label="Ingredient ${i + 1}" autocomplete="off" />
+      <input name="item_${i}" id="item_${i}" maxlength="300" value="${r.item || ''}" ${i === 0 && !editing ? raw('placeholder="plain flour"') : ''} aria-label="Ingredient ${i + 1}" autocomplete="off" />
     </div>`;
   };
   const num = (id, label, hint, value, required = false) => html`<div class="field${err(id) ? ' has-error' : ''}">
@@ -129,9 +130,9 @@ function typeForm(env, base, me, v, errors) {
     ${err(id) ? html`<p class="error" id="${id}-err">${err(id)}</p>` : ''}
     <input id="${id}" name="${id}" type="number" inputmode="numeric" min="1" max="${required ? 200 : 1000}" value="${value ?? ''}" ${hint ? html`placeholder="${hint}"` : ''} ${err(id) ? raw(`aria-invalid="true" aria-describedby="${id}-err"`) : ''} />
   </div>`;
-  return html`<p class="hint">Got a recipe from a book, a card or your head? Type it in here. Amounts in the boxes below can be scaled up or down later.</p>
+  return html`${editing ? '' : html`<p class="hint">Got a recipe from a book, a card or your head? Type it in here. Amounts in the boxes below can be scaled up or down later.</p>`}
     ${errorList(errors)}
-    <form method="post" action="${base}/add" enctype="multipart/form-data" novalidate id="typeform">
+    <form method="post" action="${opts.action || `${base}/add`}" enctype="multipart/form-data" novalidate id="typeform">
       <input type="hidden" name="mode" value="type" />
       <input type="hidden" name="rows" value="${n}" />
       <div class="field${err('title') ? ' has-error' : ''}">
@@ -164,22 +165,28 @@ function typeForm(env, base, me, v, errors) {
         ${err('steps') ? html`<p class="error" id="steps-err">${err('steps')}</p>` : ''}
         <textarea id="steps" name="steps" rows="8" maxlength="20000" aria-describedby="steps-hint${err('steps') ? ' steps-err' : ''}" placeholder="${'Preheat the oven to 180C/160C Fan/Gas 4.\nCream the butter and sugar until pale.\nBeat in the eggs, then fold in the flour.'}">${v.steps || ''}</textarea>
       </div>
-      <div class="field">
+      ${editing?.source_url ? html`<p class="source">Original recipe: <a href="${editing.source_url}" rel="noopener noreferrer" target="_blank">${editing.source_name}<span class="sr-only"> (opens in a new tab)</span></a>. The link and credit stay as they are.</p>` : html`<div class="field">
         <label for="from">Where's it from? <span class="opt">(optional)</span></label>
         <input id="from" name="from" maxlength="80" value="${v.from || ''}" placeholder="Nan's recipe book" />
-      </div>
+      </div>`}
       <div class="field">
         <label for="t-note">A note for the family <span class="opt">(optional)</span></label>
         <textarea id="t-note" name="note" maxlength="200" rows="2" placeholder="Kids love these. Double the jam!">${v.note || ''}</textarea>
       </div>
       <div class="field${err('photo') ? ' has-error' : ''}">
-        <label for="photo">Photo <span class="opt">(optional)</span></label>
+        ${editing?.photo_key ? html`<p class="label">Photo</p>
+        <img class="photopreview current" src="${base}/r/${editing.id}/photo" alt="The current photo" />
+        <div class="check"><input type="checkbox" id="remove_photo" name="remove_photo" value="yes" ${v.remove_photo ? raw('checked') : ''} /><label for="remove_photo">Remove this photo</label></div>` : ''}
+        <label for="photo">${editing?.photo_key ? 'Choose a different photo' : 'Photo'} <span class="opt">(optional)</span></label>
         <p class="hint" id="photo-hint">A JPG, PNG or WebP. We shrink it and remove location details before saving.${v.more || errors.length ? ' If you chose a photo before, choose it again.' : ''}</p>
         ${err('photo') ? html`<p class="error" id="photo-err">${err('photo')}</p>` : ''}
         <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-hint${err('photo') ? ' photo-err' : ''}" />
         <img id="photo-preview" class="photopreview" alt="Your photo" hidden />
       </div>
-      <button class="btn btn-red" type="submit" name="action" value="save">Save recipe</button>
+      <div class="savebar">
+        <button class="btn btn-red" type="submit" name="action" value="save">${editing ? 'Save changes' : 'Save recipe'}</button>
+        ${editing ? html`<a class="btn btn-ghost" href="${base}/r/${editing.id}">Cancel</a>` : ''}
+      </div>
     </form>`;
 }
 
@@ -235,45 +242,60 @@ function fieldFor(msg) {
   return 'ingredients';
 }
 
-async function postType(request, env, user, groupId, me, form) {
+function readTypeForm(form) {
   const n = Math.min(MAX_ROWS, Math.max(0, Number(form.get('rows')) || 0));
   const rows = [];
-  for (let i = 0; i < n; i++) rows.push({ amount: cleanText(form.get(`amount_${i}`), 12), unit: String(form.get(`unit_${i}`) || ''), item: cleanText(form.get(`item_${i}`), 200) });
-  const values = {
+  for (let i = 0; i < n; i++) rows.push({ amount: cleanText(form.get(`amount_${i}`), 12), unit: String(form.get(`unit_${i}`) || ''), item: cleanText(form.get(`item_${i}`), 300) });
+  return {
     mode: 'type', rows, title: cleanText(form.get('title'), 120), category: form.get('category'), serves: cleanText(form.get('serves'), 4),
     prep: cleanText(form.get('prep'), 5), cook: cleanText(form.get('cook'), 5), steps: String(form.get('steps') || '').slice(0, 20000),
-    from: cleanText(form.get('from'), 80), note: cleanText(form.get('note'), 200),
+    from: cleanText(form.get('from'), 80), note: cleanText(form.get('note'), 200), remove_photo: form.get('remove_photo') === 'yes',
   };
-  // Headings typed into the ingredient box ("# For the icing") come through as items with no amount.
-  if (form.get('action') === 'more') return getAdd(request, env, user, groupId, null, { values: { ...values, more: true } });
-  const again = (errors) => getAdd(request, env, user, groupId, null, { values, errors });
+}
 
+// Checks the typed form with the Lewis rules. Returns { recipe } or { errors }.
+function checkTyped(values, me) {
   const built = buildManualRecipe({
     title: values.title, category: values.category, serves: values.serves, prepMins: values.prep, cookMins: values.cook,
     steps: values.steps, from: values.from, note: values.note,
-    ingredients: rows.map((r) => (r.item.startsWith('#') && !r.amount ? { amount: '', unit: '', item: r.item } : r)),
+    // Headings typed into an ingredient row ("# For the icing") have no amount.
+    ingredients: values.rows.map((r) => (r.item.startsWith('#') && !r.amount ? { amount: '', unit: '', item: r.item } : r)),
   }, { categories: CATEGORIES, addedBy: me.display_name, addedOn: '' });
-  if (built.error) return again([{ field: fieldFor(built.error), msg: built.error }]);
+  if (built.error) return { errors: [{ field: fieldFor(built.error), msg: built.error }] };
   const r = built.recipe;
   r.ingredients = r.ingredients.map((l) => l.replace(/^#\s*/, '# '));
+  return { recipe: r };
+}
+
+// Reads and stores an uploaded photo. Returns {} (none chosen), { key, type } or { errors }.
+async function savePhoto(env, groupId, recipeId, form) {
+  const file = form.get('photo');
+  if (!file || typeof file !== 'object' || !file.size) return {};
+  if (file.size > MAX_UPLOAD_BYTES) return { errors: [{ field: 'photo', msg: 'That photo is too big (over 10 MB). Try a smaller one.' }] };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const type = photoKind(bytes);
+  if (!type) return { errors: [{ field: 'photo', msg: "That file isn't a photo we can use. Try a JPG or PNG." }] };
+  if (!env.PHOTOS) return {};
+  // A fresh name each time, so browsers never show an old cached photo.
+  const key = `g/${groupId}/${recipeId}-${randomId(4)}.${PHOTO_TYPES[type]}`;
+  await env.PHOTOS.put(key, stripPhotoData(bytes), { httpMetadata: { contentType: type } });
+  return { key, type };
+}
+
+async function postType(request, env, user, groupId, me, form) {
+  const values = readTypeForm(form);
+  if (form.get('action') === 'more') return getAdd(request, env, user, groupId, null, { values: { ...values, more: true } });
+  const again = (errors) => getAdd(request, env, user, groupId, null, { values, errors });
+  const checked = checkTyped(values, me);
+  if (checked.errors) return again(checked.errors);
+  const r = checked.recipe;
 
   const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM recipes WHERE group_id = ?').bind(groupId).first();
   if (count.n >= MAX_RECIPES_PER_GROUP) return again([{ field: 'title', msg: `Your family has ${MAX_RECIPES_PER_GROUP} recipes, the most we hold for free. Contact us if you need more.` }]);
 
   const id = randomId(12);
-  let photoKey = null, photoType = null;
-  const file = form.get('photo');
-  if (file && typeof file === 'object' && file.size > 0) {
-    if (file.size > MAX_UPLOAD_BYTES) return again([{ field: 'photo', msg: 'That photo is too big (over 10 MB). Try a smaller one.' }]);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const type = photoKind(bytes);
-    if (!type) return again([{ field: 'photo', msg: "That file isn't a photo we can use. Try a JPG or PNG." }]);
-    if (env.PHOTOS) {
-      photoKey = `g/${groupId}/${id}.${PHOTO_TYPES[type]}`;
-      photoType = type;
-      await env.PHOTOS.put(photoKey, stripPhotoData(bytes), { httpMetadata: { contentType: type } });
-    }
-  }
+  const photo = await savePhoto(env, groupId, id, form);
+  if (photo.errors) return again(photo.errors);
 
   const t = now();
   await env.DB.prepare(
@@ -281,10 +303,76 @@ async function postType(request, env, user, groupId, me, form) {
        ingredients, steps, source_name, photo_key, photo_type, note, added_by, added_by_name, created_at, updated_at)
      VALUES (?, ?, ?, '', ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(id, groupId, r.title, r.category, r.prepMins ?? null, r.cookMins ?? null, r.totalMins ?? null, r.serves ?? null, r.yieldText ?? null,
-    JSON.stringify(r.ingredients), JSON.stringify(r.steps), values.from || `${me.name} family recipe`, photoKey, photoType, r.note || null,
+    JSON.stringify(r.ingredients), JSON.stringify(r.steps), values.from || `${me.name} family recipe`, photo.key || null, photo.type || null, r.note || null,
     user.id, me.display_name, t, t).run();
   await audit(env, user.id, 'recipe.typed', groupId, { recipe: id });
   return new Response(null, { status: 303, headers: { Location: `/family/g/${groupId}/r/${id}?done=added`, 'Cache-Control': 'no-store' } });
+}
+
+// ---------- edit ----------
+// The person who added a recipe, or an admin, can edit it (same rule as deleting).
+const canChange = (me, user, r) => me.role === 'admin' || r.added_by === user.id;
+
+function valuesFromRecipe(r, me) {
+  const json2 = (x) => { try { return JSON.parse(x); } catch { return []; } };
+  const lines = json2(r.ingredients);
+  const rows = lines.map((l) => (String(l).startsWith('# ') ? { amount: '', unit: '', item: l } : splitIngredient(l)));
+  const familyDefault = `${me.name} family recipe`;
+  return {
+    mode: 'type', rows: [...rows, { amount: '', unit: '', item: '' }, { amount: '', unit: '', item: '' }],
+    title: r.title, category: r.category, serves: r.serves ?? '', prep: r.prep_mins ?? '', cook: r.cook_mins ?? '',
+    steps: json2(r.steps).join('\n'), from: r.source_url || r.source_name === familyDefault ? '' : r.source_name, note: r.note || '',
+  };
+}
+
+export async function getEdit(request, env, user, groupId, recipeId, { values = null, errors = [] } = {}) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const r = await getRecipe(env, groupId, recipeId);
+  if (!r) return null;
+  const base = `/family/g/${groupId}`;
+  if (!canChange(me, user, r)) return new Response(null, { status: 303, headers: { Location: `${base}/r/${recipeId}` } });
+  const v = values || valuesFromRecipe(r, me);
+  return famPage(env, user, me, {
+    title: `Edit ${r.title}`,
+    status: errors.length ? 400 : 200,
+    head: raw('<script src="/family-add.js" defer></script>'),
+    body: html`<div class="addpage"><div class="wrap"><div>
+      <h1>Edit recipe</h1>
+      <p class="lead">${r.title}. Changes show for everyone in the family as soon as you save.</p>
+      ${typeForm(env, base, me, v, errors, { recipe: r, action: `${base}/r/${recipeId}/edit` })}
+    </div></div></div>`,
+  });
+}
+
+export async function postEdit(request, env, user, groupId, recipeId, form) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const old = await getRecipe(env, groupId, recipeId);
+  if (!old) return null;
+  if (!canChange(me, user, old)) return new Response(null, { status: 303, headers: { Location: `/family/g/${groupId}/r/${recipeId}` } });
+  const values = readTypeForm(form);
+  if (form.get('action') === 'more') return getEdit(request, env, user, groupId, recipeId, { values: { ...values, more: true } });
+  const again = (errors) => getEdit(request, env, user, groupId, recipeId, { values, errors });
+  const checked = checkTyped(values, me);
+  if (checked.errors) return again(checked.errors);
+  const r = checked.recipe;
+
+  const photo = await savePhoto(env, groupId, recipeId, form);
+  if (photo.errors) return again(photo.errors);
+  let photoKey = old.photo_key, photoType = old.photo_type;
+  if (photo.key || values.remove_photo) { photoKey = photo.key || null; photoType = photo.type || null; }
+
+  const sourceName = old.source_url ? old.source_name : values.from || `${me.name} family recipe`;
+  await env.DB.prepare(
+    `UPDATE recipes SET title = ?, category = ?, prep_mins = ?, cook_mins = ?, total_mins = ?, serves = ?, yield_text = ?,
+       ingredients = ?, steps = ?, source_name = ?, photo_key = ?, photo_type = ?, note = ?, updated_at = ?
+     WHERE id = ? AND group_id = ?`,
+  ).bind(r.title, r.category, r.prepMins ?? null, r.cookMins ?? null, r.totalMins ?? (old.source_url ? old.total_mins : null), r.serves ?? null, r.yieldText ?? null,
+    JSON.stringify(r.ingredients), JSON.stringify(r.steps), sourceName, photoKey, photoType, r.note || null, now(), recipeId, groupId).run();
+  if (old.photo_key && old.photo_key !== photoKey && env.PHOTOS) await env.PHOTOS.delete(old.photo_key).catch(() => {});
+  await audit(env, user.id, 'recipe.edited', groupId, { recipe: recipeId });
+  return new Response(null, { status: 303, headers: { Location: `/family/g/${groupId}/r/${recipeId}?done=edited`, 'Cache-Control': 'no-store' } });
 }
 
 // Refuse links that point at ourselves or at bare IP addresses / local names.
@@ -421,14 +509,14 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
   const base = `/family/g/${groupId}`;
   const ingredients = json(r.ingredients), steps = json(r.steps), tags = json(r.tags);
   const isHead = (s) => typeof s === 'string' && s.startsWith('# ');
-  const canDelete = me.role === 'admin' || r.added_by === user.id;
+  const canDelete = canChange(me, user, r);
   const facts = [
     ['Prep', mins(r.prep_mins)],
     ['Cook', mins(r.cook_mins)],
     ['Total', !r.prep_mins && !r.cook_mins ? mins(r.total_mins) : ''],
     ['Serves', r.serves ? String(r.serves) : r.yield_text || ''],
   ].filter(([, v]) => v);
-  const flash = { added: `Saved to the recipe book. Everyone in the family can see it now.` }[url?.searchParams.get('done')];
+  const flash = { added: 'Saved to the recipe book. Everyone in the family can see it now.', edited: 'Changes saved.' }[url?.searchParams.get('done')];
   return famPage(env, user, me, {
     title: r.title,
     head: raw('<script type="module" src="/family-recipe.js"></script>'),
@@ -477,6 +565,7 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
           <div class="tools">
             <button type="button" class="btn btn-ghost" id="wake" aria-pressed="false" hidden>Keep screen on</button>
             ${r.source_url ? html`<a class="btn btn-ghost" href="${r.source_url}" rel="noopener noreferrer" target="_blank">Open original<span class="sr-only"> (opens in a new tab)</span></a>` : ''}
+            ${canDelete ? html`<a class="btn btn-ghost" href="${base}/r/${r.id}/edit">Edit</a>` : ''}
             ${canDelete ? html`<details class="delconfirm">
               <summary class="btn btn-ghost btn-del">Delete</summary>
               <div class="delbox">

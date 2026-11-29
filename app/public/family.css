@@ -256,3 +256,7 @@ fieldset.ingfield.has-error { padding-left: 14px }
 .scaler output:focus { outline: none }
 .scalenote { font-size: 15px; color: var(--ink-soft); margin: 0 0 12px }
 .scalenote .linkbtn { color: var(--ink); text-decoration: underline; padding: 4px 0; min-height: 0; font-size: 15px }
+.savebar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+.photopreview.current { display: block; margin: 0 0 10px }
+.addpage p.label { font-weight: 700; margin: 0 0 8px }
+.addpage .check + label { margin-top: 16px }
