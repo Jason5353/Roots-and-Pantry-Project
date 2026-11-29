@@ -94,7 +94,8 @@ const updated = '29 November 2026';
         <tr><td>Your place in a family</td><td>Until you leave or an admin removes you. Your hearts on that family's recipes go with it. Recipes you added stay in the family's book with your name, unless you or an admin delete them.</td></tr>
         <tr><td>Ticked shopping list items</td><td>30 days after they were ticked</td></tr>
         <tr><td>Invitations</td><td>30 days after they were accepted, cancelled or ran out (they run out after 14 days)</td></tr>
-        <tr><td>Child accounts</td><td>Until a parent or admin removes them, or the family is deleted</td></tr>
+        <tr><td>Child accounts</td><td>Until a parent or admin removes them, the family is deleted, or nobody has used the account for 2 years (we email their grown-up 30 days before)</td></tr>
+        <tr><td>Accounts nobody uses</td><td>If you don't sign in for 2 years, we email you, then delete your account 30 days later unless you sign in. A family's book is deleted when its last grown-up goes; if you were a family's only admin, another grown-up in it becomes admin. Producer accounts and our own team aren't removed this way.</td></tr>
         <tr><td>Recipe links that didn't work</td><td>90 days</td></tr>
         <tr><td>Security and admin log</td><td>2 years</td></tr>
         <tr><td>Database backups</td><td>A copy is made every night and kept for 30 days, in the EU. Something we delete can stay in a backup until that copy is deleted.</td></tr>
@@ -125,7 +126,7 @@ const updated = '29 November 2026';
       <li>stop or limit how we use it</li>
       <li>send your information to you or another organisation in a reusable format</li>
     </ul>
-    <p>Email <a href={`mailto:${site.email}`}>{site.email}</a>. It's free, and we'll reply within one month. Producers can change most of their details themselves in their dashboard. Families can change names, recipes and settings themselves, and an admin can delete the whole family book at any time. To delete your own account, email us and we'll do it within one month.</p>
+    <p>Email <a href={`mailto:${site.email}`}>{site.email}</a>. It's free, and we'll reply within one month. Producers can change most of their details themselves in their dashboard. Families can change names, recipes and settings themselves, and an admin can delete the whole family book at any time. In the app, <b>Your account</b> lets you download your information and your family's recipes, and delete your account straight away. You can also email us and we'll do it within one month.</p>
     <p>If you're unhappy with how we've used your information, please tell us first and we'll try to put it right. You can also complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office (ICO)</a>.</p>
 
     <h2 id="children">Children</h2>

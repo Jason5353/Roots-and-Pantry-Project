@@ -151,7 +151,7 @@ export async function postCode(request, env, form) {
     await env.DB.prepare('INSERT INTO users (id, email, role, created_at, last_login_at) VALUES (?, ?, ?, ?, ?)').bind(user.id, email, role, t, t).run();
     await audit(env, user.id, 'user.created', user.id, { role });
   } else {
-    await env.DB.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(t, user.id).run();
+    await env.DB.prepare('UPDATE users SET last_login_at = ?, inactive_warned_at = NULL WHERE id = ?').bind(t, user.id).run();
   }
   await audit(env, user.id, 'signin', user.id);
   return startSession(env, user.id, next === '/producer' ? landingFor(env, user) : next);

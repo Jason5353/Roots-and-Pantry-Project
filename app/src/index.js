@@ -12,6 +12,7 @@ import { processFacebookQueue, facebookAdmin, postFacebookNow, postFacebookCance
 import { adminPage, importFailures } from './admin.js';
 import { tiles, emptyGlyphs, mapData, mapPage } from './map.js';
 import { routeFamily, familyOpen } from './family.js';
+import { accountPage, postDeleteAccount, deletedPage, myData, warnInactive, deleteInactive, INACTIVE_WARN_HOUR_UTC, INACTIVE_DELETE_HOUR_UTC } from './account.js';
 import { kidsPicker, kidsPin, postKidsPin, moveUpBands } from './children.js';
 import { home, getContact, postContact, getJoin, postJoin } from './pages.js';
 import { dashboard, getEdit, postEdit, getNewDeal, postNewDeal, getEditDeal, postEditDeal, postDealStatus, postRenew, publicPage, promote, printSheet, sendExpiryReminders } from './producer.js';
@@ -103,6 +104,10 @@ async function handle(request, env, ctx) {
     case 'POST /signin': return postSignin(request, env, form);
     case 'POST /signin/code': return postCode(request, env, form);
     case 'POST /signout': return postSignout(request, env, user);
+    case 'GET /account': return user ? ((await accountPage(request, env, user)) || notFound(env, user)) : needUser();
+    case 'POST /account/delete': return user ? ((await postDeleteAccount(request, env, user, form)) || notFound(env, user)) : needUser();
+    case 'GET /account/my-data.json': return user ? ((await myData(env, user)) || notFound(env, user)) : needUser();
+    case 'GET /account/deleted': return deletedPage(env);
     case 'GET /producer': return user ? dashboard(request, env, user, url) : needUser();
     case 'GET /producer/edit': return user ? getEdit(request, env, user) : needUser();
     case 'POST /producer/edit': return user ? postEdit(request, env, user, form) : needUser();
@@ -205,7 +210,11 @@ export default {
     // Hourly job: the backup once a day, Facebook posts the rest of the time (kept apart so
     // each run stays well inside the free plan's 50 queries per invocation).
     if (controller.cron === HOURLY_CRON) {
-      if (new Date(controller.scheduledTime).getUTCHours() === BACKUP_HOUR_UTC) ctx.waitUntil(nightlyBackup(env));
+      const hour = new Date(controller.scheduledTime).getUTCHours();
+      if (hour === BACKUP_HOUR_UTC) ctx.waitUntil(nightlyBackup(env));
+      // Accounts unused for 2 years: warnings and deletions in their own runs (query allowance).
+      else if (hour === INACTIVE_WARN_HOUR_UTC) ctx.waitUntil(warnInactive(env).then((n) => { console.log(`inactive warnings sent: ${n}`); return n; }));
+      else if (hour === INACTIVE_DELETE_HOUR_UTC) ctx.waitUntil(deleteInactive(env).then((n) => { console.log(`inactive accounts removed: ${n}`); return n; }));
       else ctx.waitUntil(processFacebookQueue(env).then((d) => { console.log('facebook', JSON.stringify(d)); return d; }));
       return;
     }

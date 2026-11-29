@@ -6,6 +6,7 @@ import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY, HOW_IT_WORKS, esc, brandedEmail } from './emailtext.js';
 import { howItWorksFilm } from './howvideo.js';
+import { familyDownload } from './account.js';
 import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
 import { facesFor, colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
 import { homeDeals, postDealStat, goToShop, goToOffer } from './localdeals.js';
@@ -49,7 +50,7 @@ export const membership = (env, groupId, userId) => env.DB.prepare(
   'SELECT g.id, g.name, g.colour, g.categories, m.user_id, m.role, m.display_name, m.age_band, m.picture, m.parent_id, m.photo_key FROM family_members m JOIN family_groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ?',
 ).bind(groupId, userId).first();
 
-const membersOf = (env, groupId) => env.DB.prepare(
+export const membersOf = (env, groupId) => env.DB.prepare(
   "SELECT m.user_id, m.display_name, m.role, m.joined_at, m.age_band, m.picture, m.photo_key FROM family_members m WHERE m.group_id = ? ORDER BY m.age_band != 'adult', m.role, m.display_name COLLATE NOCASE",
 ).bind(groupId).all().then((r) => r.results);
 
@@ -304,7 +305,11 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     </form>` : html`<p><b>${title}</b></p><p class="note">Only admins can change the family settings.</p>`,
   });
 
-  const leavePanel = html`<section class="panel" aria-labelledby="leave-h">
+  const leavePanel = html`<section class="panel" aria-labelledby="dlbook-h">
+    <h2 id="dlbook-h">Download our recipes</h2>
+    <p>Keep a copy of every recipe in ${title}: a <a href="${base}/download.html" download>readable copy</a> you can open or print, or a <a href="${base}/download.json" download>data file</a>. Photos aren't included.</p>
+  </section>
+  <section class="panel" aria-labelledby="leave-h">
     <h2 id="leave-h">${admin ? 'Leave or delete' : 'Leave this family'}</h2>
     ${admin && admins === 1 && members.length > 1
       ? html`<p>You're the only admin. Make someone else an admin first, then you can leave.</p>`
@@ -312,7 +317,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         <form method="post" action="${base}/leave"><button class="btn btn-ghost" type="submit">${members.length === 1 ? 'Leave and delete the group' : 'Leave this family'}</button></form>`}
     ${admin ? html`<details class="danger-zone" ${err('confirm') ? raw('open') : ''}>
       <summary>Delete this family group</summary>
-      <p>This removes the group for everyone, straight away. It can't be undone.</p>
+      <p>This removes the group for everyone, straight away. It can't be undone. <a href="${base}/download.html" download>Download the recipes</a> first if you want to keep them.</p>
       <form method="post" action="${base}/delete" novalidate>
         ${err('confirm') ? html`<p class="error" id="confirm-err">${err('confirm')}</p>` : ''}
         <div class="check"><input type="checkbox" id="confirm" name="confirm" value="yes" ${err('confirm') ? raw('aria-invalid="true" aria-describedby="confirm-err"') : ''} />
@@ -394,6 +399,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
             <li><a href="${base}/people">${child ? 'Our family' : 'People and settings'}</a></li>
             ${child ? '' : html`<li><a href="${base}/phone" ${active === 'phone' ? raw('aria-current="page"') : ''}>Add recipes from your phone</a></li>`}
             ${groups.length < MAX_GROUPS_PER_PERSON && !child ? html`<li><a href="/family/new">Start another family</a></li>` : ''}
+            ${child ? '' : html`<li><a href="/account">Your account</a></li>`}
             ${user.is_producer ? html`<li><a href="/producer">My producer listing</a></li>` : ''}
             ${user.role === 'owner' || user.role === 'moderator' ? html`<li><a href="/admin">Admin</a></li>` : ''}
           </ul>
@@ -776,11 +782,11 @@ export async function postRename(request, env, user, groupId, form) {
   return back(`/family/g/${groupId}/people`, 'renamed');
 }
 
-async function deleteGroup(env, user, groupId) {
+export async function deleteGroup(env, user, groupId) {
   await deleteGroupPhotos(env, groupId).catch((e) => console.error('photo clean-up failed', groupId, e));
   await deleteGroupChildren(env, groupId);
   await env.DB.prepare('DELETE FROM family_groups WHERE id = ?').bind(groupId).run(); // members, invites and recipes go with it
-  await audit(env, user.id, 'family.deleted', groupId);
+  await audit(env, user?.id ?? null, 'family.deleted', groupId);
 }
 
 export async function postDeleteGroup(request, env, user, groupId, form) {
@@ -843,6 +849,7 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   if ((m = path.match(new RegExp(`^/family/g/${ID}/members/${ID}/photo$`))) && method === 'GET') return memberPhoto(env, await membership(env, m[1], user.id), m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/photos/${ID}$`))) && method === 'GET') return homePhoto(env, await membership(env, m[1], user.id), m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/phone$`))) && method === 'GET') return phonePage(request, env, user, m[1]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/download\\.(html|json)$`))) && method === 'GET') return familyDownload(env, user, m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return dealsPage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/go$`))) && method === 'GET') return goToShop(env, user, m[1], m[2]);

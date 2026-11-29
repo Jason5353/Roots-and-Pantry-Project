@@ -1,6 +1,7 @@
 // Child accounts: added by a grown-up in the family, no email. Children sign in on a family device
 // with the family's child sign-in link, by tapping their picture and typing a 4-digit PIN.
 // Age bands only (no dates of birth): under 13s see no deals; under 18s never see alcohol deals.
+import { removeChild } from './account.js';
 import { html, raw, now, randomId, hmac, safeEqual, clean } from './util.js';
 import { page, errorList, field } from './layout.js';
 import { rateLimit, audit, sendEmail } from './services.js';
@@ -193,7 +194,7 @@ export async function postUpdateChild(env, user, me, groupId, childId, form) {
 export async function postRemoveChild(env, user, me, groupId, childId) {
   const c = await manageableChild(env, user, me, groupId, childId);
   if (!c) return back(`/family/g/${groupId}/people`);
-  await env.DB.prepare("DELETE FROM users WHERE id = ? AND role = 'child'").bind(childId).run(); // their membership, sessions and hearts go too; recipes stay
+  await removeChild(env, groupId, childId); // their photo, membership, sessions and hearts go too; recipes stay
   await audit(env, user.id, 'family.child_removed', groupId, { child: childId });
   return back(`/family/g/${groupId}/people?done=childremoved`);
 }
@@ -274,7 +275,7 @@ export async function postKidsPin(request, env, user, key, childId, form) {
   const pin = String(form.get('pin') || '').replace(/\D/g, '').slice(0, 4);
   if (pin.length === 4 && safeEqual(c.pin_hash || '', await pinHash(env, childId, pin))) {
     await env.DB.prepare('UPDATE family_members SET pin_fails = 0, pin_locked_until = NULL WHERE group_id = ? AND user_id = ?').bind(g.id, childId).run();
-    await env.DB.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(t, childId).run();
+    await env.DB.prepare('UPDATE users SET last_login_at = ?, inactive_warned_at = NULL WHERE id = ?').bind(t, childId).run();
     await audit(env, childId, 'signin.child', g.id);
     return startSession(env, childId, c.welcomed_at ? `/family/g/${g.id}` : `/family/g/${g.id}/welcome`);
   }

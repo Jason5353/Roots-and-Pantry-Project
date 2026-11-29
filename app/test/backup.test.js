@@ -97,7 +97,9 @@ describe('hourly schedule', () => {
     };
     const [backup] = await run('2026-11-19T08:30:00Z');
     expect(backup.key).toMatch(/^d1\//);
-    const [fb] = await run('2026-11-19T10:30:00Z');
+    const [fb] = await run('2026-11-19T14:30:00Z');
     expect(fb).toHaveProperty('posted');
+    expect(typeof (await run('2026-11-19T10:30:00Z'))[0]).toBe('number'); // inactive-account warnings
+    expect(typeof (await run('2026-11-19T11:30:00Z'))[0]).toBe('number'); // inactive-account deletions
   });
 });

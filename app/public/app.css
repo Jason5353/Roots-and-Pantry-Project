@@ -262,3 +262,7 @@ table.stats .muted { color: var(--ink-soft) }
 .film figcaption { font-size: 14px; color: #4A5268; margin-top: 8px }
 .film .transcript { margin-top: 12px }
 .film .transcript summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center }
+
+/* Your account page */
+.account form .btn { margin-top: 14px }
+.account .dl-list li { margin-bottom: 6px }
