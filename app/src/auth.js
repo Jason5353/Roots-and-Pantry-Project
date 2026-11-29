@@ -51,6 +51,7 @@ export const CODE_MINUTES_VALID = CODE_MINUTES;
 
 // Where to send someone after sign-in when they didn't ask for a particular page.
 export function landingFor(env, user) {
+  if (user.role === 'child') return '/family';
   if (isAdmin(user)) return '/admin';
   if (env.FAMILY_SIGNUP_OPEN === 'true' && user.in_family && !user.is_producer) return '/family';
   return '/producer';
@@ -149,11 +150,17 @@ export async function postCode(request, env, form) {
   } else {
     await env.DB.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(t, user.id).run();
   }
+  await audit(env, user.id, 'signin', user.id);
+  return startSession(env, user.id, next === '/producer' ? landingFor(env, user) : next);
+}
+
+// New session for this user, then go to `location`. Also used by child sign-in (picture + PIN).
+export async function startSession(env, userId, location) {
+  const t = now();
   const token = randomId(32);
   await env.DB.prepare('INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_auth_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(await sha256(token), user.id, t, t + SESSION_DAYS * 86400, t).run();
-  await audit(env, user.id, 'signin', user.id);
-  return new Response(null, { status: 303, headers: { Location: next === '/producer' ? landingFor(env, user) : next, 'Set-Cookie': sessionCookie(token, SESSION_DAYS * 86400), 'Cache-Control': 'no-store' } });
+    .bind(await sha256(token), userId, t, t + SESSION_DAYS * 86400, t).run();
+  return new Response(null, { status: 303, headers: { Location: location, 'Set-Cookie': sessionCookie(token, SESSION_DAYS * 86400), 'Cache-Control': 'no-store' } });
 }
 
 export async function postSignout(request, env, user) {

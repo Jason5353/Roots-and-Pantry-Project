@@ -20,7 +20,7 @@ export async function listPage(request, env, user, groupId, url) {
   if (!me) return null;
   const [items, local] = await Promise.all([
     env.DB.prepare('SELECT * FROM list_items WHERE group_id = ? ORDER BY created_at, rowid').bind(groupId).all().then((r) => r.results),
-    dealsForFamily(env, groupId),
+    dealsForFamily(env, groupId, null, me),
   ]);
   const hits = new Map(); // producer deals that match things still to buy
   for (const i of items) {

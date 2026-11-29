@@ -338,3 +338,36 @@ ul.offerlist p { margin: 0 0 4px }
 @media (max-width: 980px) { .deals { grid-template-columns: 1fr 1fr } }
 @media (max-width: 600px) { .deals { grid-template-columns: 1fr } }
 .deal .offer, .tillcard .offer { border: 0; background: none; padding: 0; box-shadow: none; min-height: 0 }
+
+/* child accounts */
+.av-pic { background: var(--yolk-soft); font-size: 22px; border: 2px solid var(--ink) }
+.kidpic { font-size: 22px }
+.picgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 56px)); gap: 8px }
+.pic { position: relative }
+.pic input { position: absolute; opacity: 0; width: 1px; height: 1px }
+.pic label { display: grid; place-items: center; width: 56px; height: 56px; border: 2px solid var(--line); border-radius: 14px; font-size: 30px; cursor: pointer; background: #fff; margin: 0 }
+.pic input:checked + label { border-color: var(--basil); background: var(--basil-soft); box-shadow: 0 0 0 3px var(--basil) }
+.pic input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 2px }
+fieldset.pictures legend { font-weight: 700 }
+details.addkid { margin-top: 18px }
+details.addkid > summary { list-style: none; display: inline-flex }
+details.addkid > summary::-webkit-details-marker { display: none }
+details.addkid form { margin-top: 16px }
+.kidslink { margin-top: 18px; padding: 14px 16px; background: var(--yolk-soft); border-radius: 16px }
+.kidslink p { margin: 0 0 8px }
+.linkbox { overflow-wrap: anywhere; font-size: 15px }
+.btn-del { color: var(--pepper-dark); border-color: var(--pepper) }
+/* child sign-in screens */
+body.kidsbody main.wrap { padding-top: 30px }
+.kids { max-width: 640px; margin: 0 auto; text-align: center }
+.kids h1 { font-size: clamp(32px, 7vw, 52px) }
+.kidsfam { font-weight: 800; font-size: 24px; margin: 0 0 10px }
+.kidsfam span { display: block; font: 700 28px/1 Caveat, cursive; color: var(--pepper-dark) }
+.kidpick { list-style: none; padding: 0; margin: 20px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px }
+.kidpick a { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 10px; border: 3px solid var(--ink); border-radius: 22px; background: #fff; text-decoration: none; font-weight: 800; font-size: 20px; box-shadow: 5px 5px 0 var(--yolk) }
+.kidpick a:hover { background: var(--yolk-soft) }
+.kids .big { font-size: 72px; line-height: 1; margin: 0 }
+.pinform { max-width: 280px; margin: 10px auto 20px; text-align: left }
+.pinform input { width: 100%; font: 700 32px/1 var(--display); letter-spacing: .5em; text-align: center; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 10px; min-height: 56px }
+.pinform .btn { width: 100% }
+@media (max-width: 600px) { .picgrid { grid-template-columns: repeat(4, minmax(0, 56px)) } }

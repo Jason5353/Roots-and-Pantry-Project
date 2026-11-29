@@ -5,6 +5,7 @@ import { html, raw } from './util.js';
 import { famPage, membership } from './family.js';
 import { todayUK, offerText, howText } from './producer.js';
 import { milesBetween, deliversTo, RADII, parseNear } from './directory.js';
+import { isChild, isUnder13 } from './children.js';
 
 const OFFER_KIND = { multibuy: 'Multibuy', preorder: 'Pre-order', seasonal: 'Seasonal' };
 
@@ -16,7 +17,9 @@ export async function familyArea(env, groupId) {
 }
 
 // Everything live for this family, nearest first. Each deal: { id, producer…, miles, words: [] }.
-export async function dealsForFamily(env, groupId, area = null) {
+// viewer: the family member looking. Under 13s get no deals; under 18s get no alcohol deals.
+export async function dealsForFamily(env, groupId, area = null, viewer = null) {
+  if (isUnder13(viewer)) return { area: null, deals: [], offers: [] };
   area = area || (await familyArea(env, groupId));
   if (!area || area.lat === null) return { area, deals: [], offers: [] };
   const today = todayUK();
@@ -34,7 +37,7 @@ export async function dealsForFamily(env, groupId, area = null) {
   if (!reach.size) return { area, deals: [], offers: [] };
   const ids = [...reach.keys()];
   const marks = ids.map(() => '?').join(',');
-  const live = `status = 'active' AND starts_on <= ? AND ends_on >= ? AND producer_id IN (${marks})${area.no_alcohol ? ' AND alcohol = 0' : ''}`;
+  const live = `status = 'active' AND starts_on <= ? AND ends_on >= ? AND producer_id IN (${marks})${area.no_alcohol || isChild(viewer) ? ' AND alcohol = 0' : ''}`;
   const [deals, offers] = await Promise.all([
     env.DB.prepare(`SELECT * FROM deals WHERE ${live}`).bind(today, today, ...ids).all().then((r) => r.results),
     env.DB.prepare(`SELECT * FROM offers WHERE ${live}`).bind(today, today, ...ids).all().then((r) => r.results),
@@ -101,8 +104,9 @@ function dealCard(gid, d, uses = []) {
 export async function dealsPage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
+  if (isUnder13(me)) return null; // under 13s don't see deals
   const base = `/family/g/${groupId}`;
-  const { area, deals, offers } = await dealsForFamily(env, groupId);
+  const { area, deals, offers } = await dealsForFamily(env, groupId, null, me);
   const admin = me.role === 'admin';
   let body;
   if (!area?.area_district || area.lat === null) {
@@ -137,7 +141,7 @@ export async function dealsPage(request, env, user, groupId, url) {
 export async function tillPage(request, env, user, groupId, dealId) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const { deals } = await dealsForFamily(env, groupId);
+  const { deals } = await dealsForFamily(env, groupId, null, me);
   const d = deals.find((x) => x.id === dealId);
   if (!d || !d.code) return null;
   return famPage(env, user, me, {

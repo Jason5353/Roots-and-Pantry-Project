@@ -12,6 +12,7 @@ import { processFacebookQueue, facebookAdmin, postFacebookNow, postFacebookCance
 import { adminPage, importFailures } from './admin.js';
 import { tiles, emptyGlyphs, mapData, mapPage } from './map.js';
 import { routeFamily, familyOpen } from './family.js';
+import { kidsPicker, kidsPin, postKidsPin, moveUpBands } from './children.js';
 import { home, getContact, postContact, getJoin, postJoin } from './pages.js';
 import { dashboard, getEdit, postEdit, getNewDeal, postNewDeal, getEditDeal, postEditDeal, postDealStatus, postRenew, publicPage, promote, printSheet, sendExpiryReminders } from './producer.js';
 
@@ -73,6 +74,18 @@ async function handle(request, env, ctx) {
     if (gate === 'notfound') return notFound(env, user);
     if (gate) return gate;
     return (await routeAdmin(request, env, user, url, path, method === 'HEAD' ? 'GET' : method, form)) || notFound(env, user);
+  }
+
+  // Child sign-in (picture + PIN) on a family device.
+  const km = path.match(/^\/kids\/([A-Za-z0-9_-]{20,40})(?:\/([A-Za-z0-9_-]{10,40}))?$/);
+  if (km) {
+    if (!familyOpen(env)) return notFound(env, user);
+    if (!km[2]) return method === 'POST' ? notFound(env, user) : kidsPicker(request, env, user, km[1]);
+    return method === 'POST' ? postKidsPin(request, env, user, km[1], km[2], form) : kidsPin(request, env, user, km[1], km[2]);
+  }
+  // Child accounts only use the family pages.
+  if (user?.role === 'child' && (path === '/producer' || path.startsWith('/producer/') || path === '/family/new')) {
+    return Response.redirect(new URL('/family', url), 303);
   }
 
   if (path === '/family' || path.startsWith('/family/')) {
@@ -197,6 +210,7 @@ export default {
     ctx.waitUntil(sendExpiryReminders(env).then((n) => console.log(`expiry reminders sent: ${n}`)));
     ctx.waitUntil(outreachDaily(env).then((n) => console.log(`outreach follow-ups due today: ${n}`)));
     ctx.waitUntil(cleanUp(env).then((n) => console.log(`clean-up removed ${n} rows`)));
+    ctx.waitUntil(moveUpBands(env).then((n) => console.log(`children moved up an age group: ${n}`)));
   },
   async fetch(request, env, ctx) {
     try {

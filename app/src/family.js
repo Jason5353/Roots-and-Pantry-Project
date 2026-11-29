@@ -5,6 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
+import { isChild, isUnder13, pictureOf, BANDS, childrenSection, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren } from './children.js';
 import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
 import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
@@ -41,11 +42,11 @@ export const groupsFor = (env, userId) => env.DB.prepare(
 ).bind(userId).all().then((r) => r.results);
 
 export const membership = (env, groupId, userId) => env.DB.prepare(
-  'SELECT g.id, g.name, m.role, m.display_name FROM family_members m JOIN family_groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ?',
+  'SELECT g.id, g.name, m.role, m.display_name, m.age_band, m.picture, m.parent_id FROM family_members m JOIN family_groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ?',
 ).bind(groupId, userId).first();
 
 const membersOf = (env, groupId) => env.DB.prepare(
-  'SELECT m.user_id, m.display_name, m.role, m.joined_at FROM family_members m WHERE m.group_id = ? ORDER BY m.role, m.display_name COLLATE NOCASE',
+  "SELECT m.user_id, m.display_name, m.role, m.joined_at, m.age_band, m.picture FROM family_members m WHERE m.group_id = ? ORDER BY m.age_band != 'adult', m.role, m.display_name COLLATE NOCASE",
 ).bind(groupId).all().then((r) => r.results);
 
 const pendingInvites = (env, groupId, t = now()) => env.DB.prepare(
@@ -70,7 +71,7 @@ function adultTick(checked, error) {
   return html`<div class="field${error ? ' has-error' : ''}">
     ${error ? html`<p class="error" id="adult-err">${error}</p>` : ''}
     <div class="check"><input type="checkbox" id="adult" name="adult" value="yes" ${checked ? raw('checked') : ''} ${error ? raw('aria-invalid="true" aria-describedby="adult-err"') : ''} />
-    <label for="adult">I'm 18 or over. (Children get their own simpler sign-in, added by a parent. That's coming soon.)</label></div>
+    <label for="adult">I'm 18 or over. (Children get their own simpler sign-in, added by a parent on the Family page.)</label></div>
   </div>`;
 }
 
@@ -126,6 +127,7 @@ export async function familyHome(request, env, user, url) {
 // ---------- start a group ----------
 
 export async function getNewGroup(request, env, user, { values = {}, errors = [] } = {}) {
+  if (user.role === 'child') return back('/family');
   const err = (f) => errors.find((e) => e.field === f)?.msg;
   const groups = await groupsFor(env, user.id);
   if (groups.length >= MAX_GROUPS_PER_PERSON) {
@@ -151,6 +153,7 @@ export async function getNewGroup(request, env, user, { values = {}, errors = []
 }
 
 export async function postNewGroup(request, env, user, form) {
+  if (user.role === 'child') return back('/family');
   const values = { family_name: cleanFamilyName(form.get('family_name')), display_name: clean(form.get('display_name'), 30), adult: form.get('adult') === 'yes' };
   const errors = [];
   if (!values.family_name) errors.push({ field: 'family_name', msg: 'Enter your family name' });
@@ -174,11 +177,13 @@ export async function postNewGroup(request, env, user, form) {
 
 // ---------- the group page ----------
 
-export async function peoplePage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200, areaError = '' } = {}) {
+export async function peoplePage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200, areaError = '', kidForm = {} } = {}) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
   const [members, invites, area] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId), familyArea(env, groupId)]);
   const admin = me.role === 'admin';
+  const child = isChild(me);
+  const kids = child ? '' : await childrenSection(request, env, user, me, groupId, kidForm);
   const admins = countAdmins(members);
   const err = (f) => errors.find((e) => e.field === f)?.msg;
   const flash = {
@@ -191,6 +196,11 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     name: 'Your name has been saved.',
     renamed: 'The family name has been saved.',
     area: 'Local deals settings saved.',
+    child: 'Child account added. Open the child sign-in link below on their device.',
+    childsaved: 'Saved.',
+    childremoved: 'Child account removed. Recipes they added stay in the book.',
+    kidslink: 'New child sign-in link made. The old one no longer works.',
+    badpin: 'That PIN was too easy to guess, so it wasn\'t changed. Choose another.',
   }[url?.searchParams.get('done')];
   const full = members.length + invites.length >= MAX_PEOPLE_PER_GROUP;
   const title = bookTitle(me.name);
@@ -200,7 +210,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
   return famPage(env, user, me, {
     title: 'Family',
     active: 'family',
-    status: errors.length ? 400 : status,
+    status: errors.length || kidForm.errors?.length ? 400 : status,
     body: html`<div class="wrap pagehead dash">
       ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
       <h1>${setup ? 'Now invite your family' : 'Our family'}</h1>
@@ -215,14 +225,14 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         <ul class="rows">${members.map((m) => {
           const self = m.user_id === user.id;
           return html`<li>
-            <p class="row-title"><b>${m.display_name}</b>${self ? ' (you)' : ''} ${m.role === 'admin' ? html`<span class="tag">Admin</span>` : ''}</p>
+            <p class="row-title">${m.age_band !== 'adult' ? html`<span class="kidpic" aria-hidden="true">${pictureOf(m.picture)}</span> ` : ''}<b>${m.display_name}</b>${self ? ' (you)' : ''} ${m.role === 'admin' ? html`<span class="tag">Admin</span>` : ''}${m.age_band !== 'adult' ? html`<span class="tag">Child · ${BANDS[m.age_band]}</span>` : ''}</p>
             <p class="row-meta">Joined ${fmtDate(m.joined_at)}</p>
-            ${self ? html`<form method="post" action="${base}/me" class="nameform" novalidate>
+            ${m.age_band !== 'adult' ? '' : self && !child ? html`<form method="post" action="${base}/me" class="nameform" novalidate>
                 <label for="my-name">Your name in this family</label>
                 <input id="my-name" name="display_name" type="text" maxlength="30" value="${me.display_name}" autocomplete="given-name" />
                 <button class="btn btn-ghost btn-sm" type="submit">Save name</button>
               </form>`
-              : admin ? html`<details class="deal-actions"><summary>Change ${m.display_name}<span class="sr-only">'s access</span></summary>
+              : self ? '' : admin ? html`<details class="deal-actions"><summary>Change ${m.display_name}<span class="sr-only">'s access</span></summary>
                 <form method="post" action="${base}/members/${m.user_id}/role">
                   <input type="hidden" name="role" value="${m.role === 'admin' ? 'member' : 'admin'}" />
                   <button class="btn btn-ghost btn-sm" type="submit">${m.role === 'admin' ? 'Make a member (not admin)' : 'Make an admin'}<span class="sr-only">: ${m.display_name}</span></button>
@@ -245,6 +255,8 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         </li>`)}</ul>` : ''}
       </section>
 
+      ${kids}
+
       ${admin ? html`<section class="panel" aria-labelledby="invite-h">
         <h2 id="invite-h">Invite someone</h2>
         ${full ? html`<p>Your group has ${MAX_PEOPLE_PER_GROUP} people (including invitations). <a href="/contact">Contact us</a> if you need more.</p>` : html`
@@ -253,7 +265,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
           ${field({ id: 'invite_name', label: 'Their name', value: values.invite_name, autocomplete: 'off', max: 30, hint: 'How the family will see them. They can change it.', error: err('invite_name') })}
           ${field({ id: 'invite_email', label: 'Their email address', type: 'email', value: values.invite_email, autocomplete: 'off', max: 254, error: err('invite_email') })}
           ${roleChoice(values.role)}
-          <p class="note">Only invite adults (18 or over) for now. Child sign-in is coming soon.</p>
+          <p class="note">Invite grown-ups (18 or over) here. For children, use “+ Add a child” above: they don't need an email address.</p>
           <button class="btn btn-green" type="submit">Send invitation</button>
         </form>`}
       </section>
@@ -279,13 +291,13 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         </details>
       </section>` : ''}
 
-      <section class="panel" aria-labelledby="leave-h">
+      ${child ? '' : html`<section class="panel" aria-labelledby="leave-h">
         <h2 id="leave-h">Leave this family</h2>
         ${admin && admins === 1 && members.length > 1
           ? html`<p>You're the only admin. Make someone else an admin first, then you can leave.</p>`
           : html`<p>${members.length === 1 ? "You're the only person here, so leaving deletes the group." : "You'll stop seeing this family's recipe book. An admin can invite you back."}</p>
             <form method="post" action="${base}/leave"><button class="btn btn-ghost" type="submit">${members.length === 1 ? 'Leave and delete the group' : 'Leave this family'}</button></form>`}
-      </section>
+      </section>`}
       ${admin ? '' : html`<p class="done-row">${done}</p>`}
     </div>`,
   });
@@ -295,7 +307,8 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
 // ---------- family look (same as the demo and the Lewis family site) ----------
 
 const COLOURS = ['#E0301E', '#1F7A4D', '#2F6FDB', '#8A4FBF', '#B4580F', '#1E2A4A'];
-export function avatar(name) {
+export function avatar(name, picture = null) {
+  if (picture) return html`<span class="av av-pic" aria-hidden="true">${pictureOf(picture)}</span>`;
   const words = String(name).trim().split(/\s+/);
   const initials = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0][0]).toUpperCase();
   let h = 0;
@@ -315,22 +328,24 @@ const NAV = [
 export async function famPage(env, user, me, { title, active = '', body, status = 200, head = '' }) {
   const base = `/family/g/${me.id}`;
   const [groups, toBuy] = await Promise.all([groupsFor(env, user.id), listCount(env, me.id)]);
+  const nav = isUnder13(me) ? NAV.filter(([, , key]) => key !== 'deals') : NAV;
+  const child = isChild(me);
   const current = (key) => (active === key ? raw('aria-current="page" class="on"') : '');
   const header = html`<header class="site fam">
     <div class="wrap">
       <a href="${base}" class="famlogo"><b>${me.name} Family</b><span>Recipes</span></a>
       <nav class="main" aria-label="${me.name} Family Recipes">
-        ${NAV.map(([href, label, key]) => html`<a href="${base}${href}" ${current(key)}>${label}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
+        ${nav.map(([href, label, key]) => html`<a href="${base}${href}" ${current(key)}>${label}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
       </nav>
       <div class="spacer"></div>
       <details class="who">
-        <summary>${avatar(me.display_name)}<span class="nm">${me.display_name}</span><span class="sr-only"> – your menu</span></summary>
+        <summary>${avatar(me.display_name, me.picture)}<span class="nm">${me.display_name}</span><span class="sr-only"> – your menu</span></summary>
         <div class="whomenu">
-          <p class="whoami">Signed in as ${user.email}</p>
+          <p class="whoami">${child ? `Signed in as ${me.display_name}` : `Signed in as ${user.email}`}</p>
           ${groups.length > 1 ? html`<p class="whohead">Switch family</p><ul>${groups.map((g) => html`<li><a href="/family/g/${g.id}" ${g.id === me.id ? raw('aria-current="page"') : ''}>${bookTitle(g.name)}</a></li>`)}</ul>` : ''}
           <ul>
-            <li><a href="${base}/people">People and settings</a></li>
-            ${groups.length < MAX_GROUPS_PER_PERSON ? html`<li><a href="/family/new">Start another family</a></li>` : ''}
+            <li><a href="${base}/people">${child ? 'Our family' : 'People and settings'}</a></li>
+            ${groups.length < MAX_GROUPS_PER_PERSON && !child ? html`<li><a href="/family/new">Start another family</a></li>` : ''}
             ${user.is_producer ? html`<li><a href="/producer">My producer listing</a></li>` : ''}
             ${user.role === 'owner' || user.role === 'moderator' ? html`<li><a href="/admin">Admin</a></li>` : ''}
           </ul>
@@ -347,7 +362,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
     </div>
   </footer>`;
   const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
-    ${NAV.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
+    ${nav.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
   </nav>`;
   return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${head}`, header, footer, after: tabbar });
 }
@@ -640,7 +655,7 @@ export async function postMemberAction(request, env, user, groupId, memberId, ac
   if (!me) return null;
   if (me.role !== 'admin' || memberId === user.id) return back(`/family/g/${groupId}/people`);
   const target = await membership(env, groupId, memberId);
-  if (!target) return back(`/family/g/${groupId}/people`);
+  if (!target || isChild(target)) return back(`/family/g/${groupId}/people`);
   if (action === 'role') {
     const role = form.get('role') === 'admin' ? 'admin' : 'member';
     await env.DB.prepare('UPDATE family_members SET role = ? WHERE group_id = ? AND user_id = ?').bind(role, groupId, memberId).run();
@@ -656,6 +671,7 @@ export async function postMemberAction(request, env, user, groupId, memberId, ac
 export async function postMyName(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
+  if (isChild(me)) return back(`/family/g/${groupId}/people`);
   const name = clean(form.get('display_name'), 30);
   if (!validPersonName(name)) return peoplePage(request, env, user, groupId, { errors: [{ field: 'my-name', msg: 'Enter your name, up to 30 characters' }] });
   await env.DB.prepare('UPDATE family_members SET display_name = ? WHERE group_id = ? AND user_id = ?').bind(name, groupId, user.id).run();
@@ -687,6 +703,7 @@ export async function postRename(request, env, user, groupId, form) {
 
 async function deleteGroup(env, user, groupId) {
   await deleteGroupPhotos(env, groupId).catch((e) => console.error('photo clean-up failed', groupId, e));
+  await deleteGroupChildren(env, groupId);
   await env.DB.prepare('DELETE FROM family_groups WHERE id = ?').bind(groupId).run(); // members, invites and recipes go with it
   await audit(env, user.id, 'family.deleted', groupId);
 }
@@ -703,6 +720,7 @@ export async function postDeleteGroup(request, env, user, groupId, form) {
 export async function postLeave(request, env, user, groupId) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
+  if (isChild(me)) return back(`/family/g/${groupId}/people`);
   const members = await membersOf(env, groupId);
   if (members.length === 1) {
     await deleteGroup(env, user, groupId);
@@ -757,6 +775,14 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     return null;
   }
   if (method !== 'POST') return null;
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/(children|kids-link)$`))) || (m = path.match(new RegExp(`^/family/g/${ID}/children/${ID}(?:/(remove))?$`)))) {
+    const gid = m[1];
+    const me = await membership(env, gid, user.id);
+    if (!me) return null;
+    if (path.endsWith('/kids-link')) return postNewKidsLink(env, user, me, gid);
+    if (path.endsWith('/children')) return postAddChild(env, user, me, gid, form, { rerender: (kidForm) => peoplePage(request, env, user, gid, { kidForm }) });
+    return m[3] === 'remove' ? postRemoveChild(env, user, me, gid, m[2]) : postUpdateChild(env, user, me, gid, m[2], form);
+  }
   if ((m = path.match(new RegExp(`^/family/g/${ID}/(invite|me|rename|leave|delete|area)$`)))) {
     const [, gid, act] = m;
     if (act === 'area') return postArea(request, env, user, gid, form);

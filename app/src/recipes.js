@@ -8,6 +8,7 @@ import { famPage, membership, avatar } from './family.js';
 import { extractRecipe, pickCategory, pickTags, normaliseUrl } from './importer/parse.js';
 import { buildManualRecipe, UNITS, splitIngredient } from './importer/manual.js';
 import { dealsForFamily, matchDeal, dealTag } from './localdeals.js';
+import { isChild, isUnder13 } from './children.js';
 
 export const CATEGORIES = ['Dinners', 'Sunday roast & sides', 'Light bites & lunch', 'Breakfast & brunch', 'Baking & bread', 'Desserts & treats', 'Drinks'];
 export const MAX_RECIPES_PER_GROUP = 250; // fair use, stated in the FAQ
@@ -187,7 +188,7 @@ function typeForm(env, base, me, v, errors, opts = {}) {
         <label for="t-note">A note for the family <span class="opt">(optional)</span></label>
         <textarea id="t-note" name="note" maxlength="200" rows="2" placeholder="Kids love these. Double the jam!">${v.note || ''}</textarea>
       </div>
-      <div class="field${err('photo') ? ' has-error' : ''}">
+      ${isUnder13(me) ? (editing?.photo_key ? html`<p class="label">Photo</p><img class="photopreview current" src="${base}/r/${editing.id}/photo" alt="The current photo" />` : '') : html`<div class="field${err('photo') ? ' has-error' : ''}">
         ${editing?.photo_key ? html`<p class="label">Photo</p>
         <img class="photopreview current" src="${base}/r/${editing.id}/photo" alt="The current photo" />
         <div class="check"><input type="checkbox" id="remove_photo" name="remove_photo" value="yes" ${v.remove_photo ? raw('checked') : ''} /><label for="remove_photo">Remove this photo</label></div>` : ''}
@@ -196,7 +197,7 @@ function typeForm(env, base, me, v, errors, opts = {}) {
         ${err('photo') ? html`<p class="error" id="photo-err">${err('photo')}</p>` : ''}
         <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-hint${err('photo') ? ' photo-err' : ''}" />
         <img id="photo-preview" class="photopreview" alt="Your photo" hidden />
-      </div>
+      </div>`}
       <div class="savebar">
         <button class="btn btn-red" type="submit" name="action" value="save">${editing ? 'Save changes' : 'Save recipe'}</button>
         ${editing ? html`<a class="btn btn-ghost" href="${base}/r/${editing.id}">Cancel</a>` : ''}
@@ -282,7 +283,8 @@ function checkTyped(values, me) {
 }
 
 // Reads and stores an uploaded photo. Returns {} (none chosen), { key, type } or { errors }.
-async function savePhoto(env, groupId, recipeId, form) {
+async function savePhoto(env, groupId, recipeId, form, me = null) {
+  if (isUnder13(me)) return {}; // under 13s can't upload photos
   const file = form.get('photo');
   if (!file || typeof file !== 'object' || !file.size) return {};
   if (file.size > MAX_UPLOAD_BYTES) return { errors: [{ field: 'photo', msg: 'That photo is too big (over 10 MB). Try a smaller one.' }] };
@@ -308,7 +310,7 @@ async function postType(request, env, user, groupId, me, form) {
   if (count.n >= MAX_RECIPES_PER_GROUP) return again([{ field: 'title', msg: `Your family has ${MAX_RECIPES_PER_GROUP} recipes, the most we hold for free. Contact us if you need more.` }]);
 
   const id = randomId(12);
-  const photo = await savePhoto(env, groupId, id, form);
+  const photo = await savePhoto(env, groupId, id, form, me);
   if (photo.errors) return again(photo.errors);
 
   const t = now();
@@ -326,6 +328,8 @@ async function postType(request, env, user, groupId, me, form) {
 // ---------- edit ----------
 // The person who added a recipe, or an admin, can edit it (same rule as deleting).
 const canChange = (me, user, r) => me.role === 'admin' || r.added_by === user.id;
+// Children can edit their own recipes but never delete.
+const canRemove = (me, user, r) => !isChild(me) && canChange(me, user, r);
 
 function valuesFromRecipe(r, me) {
   const json2 = (x) => { try { return JSON.parse(x); } catch { return []; } };
@@ -372,10 +376,10 @@ export async function postEdit(request, env, user, groupId, recipeId, form) {
   if (checked.errors) return again(checked.errors);
   const r = checked.recipe;
 
-  const photo = await savePhoto(env, groupId, recipeId, form);
+  const photo = await savePhoto(env, groupId, recipeId, form, me);
   if (photo.errors) return again(photo.errors);
   let photoKey = old.photo_key, photoType = old.photo_type;
-  if (photo.key || values.remove_photo) { photoKey = photo.key || null; photoType = photo.type || null; }
+  if (photo.key || (values.remove_photo && !isUnder13(me))) { photoKey = photo.key || null; photoType = photo.type || null; }
 
   const sourceName = old.source_url ? old.source_name : values.from || `${me.name} family recipe`;
   await env.DB.prepare(
@@ -523,11 +527,12 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
   const base = `/family/g/${groupId}`;
   const [fav, local] = await Promise.all([
     env.DB.prepare('SELECT 1 FROM favourites WHERE user_id = ? AND recipe_id = ?').bind(user.id, recipeId).first(),
-    dealsForFamily(env, groupId),
+    dealsForFamily(env, groupId, null, me),
   ]);
   const ingredients = json(r.ingredients), steps = json(r.steps), tags = json(r.tags);
   const isHead = (s) => typeof s === 'string' && s.startsWith('# ');
-  const canDelete = canChange(me, user, r);
+  const canEdit = canChange(me, user, r);
+  const canDelete = canRemove(me, user, r);
   const facts = [
     ['Prep', mins(r.prep_mins)],
     ['Cook', mins(r.cook_mins)],
@@ -599,7 +604,7 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
             </form>
             <button type="button" class="btn btn-ghost" id="wake" aria-pressed="false" hidden>Keep screen on</button>
             ${r.source_url ? html`<a class="btn btn-ghost" href="${r.source_url}" rel="noopener noreferrer" target="_blank">Open original<span class="sr-only"> (opens in a new tab)</span></a>` : ''}
-            ${canDelete ? html`<a class="btn btn-ghost" href="${base}/r/${r.id}/edit">Edit</a>` : ''}
+            ${canEdit ? html`<a class="btn btn-ghost" href="${base}/r/${r.id}/edit">Edit</a>` : ''}
             ${canDelete ? html`<details class="delconfirm">
               <summary class="btn btn-ghost btn-del">Delete</summary>
               <div class="delbox">
@@ -624,7 +629,7 @@ export async function postDeleteRecipe(request, env, user, groupId, recipeId) {
   if (!me) return null;
   const r = await getRecipe(env, groupId, recipeId);
   if (!r) return null;
-  if (!(me.role === 'admin' || r.added_by === user.id)) return new Response(null, { status: 303, headers: { Location: `/family/g/${groupId}/r/${recipeId}` } });
+  if (!canRemove(me, user, r)) return new Response(null, { status: 303, headers: { Location: `/family/g/${groupId}/r/${recipeId}` } });
   await env.DB.prepare('DELETE FROM recipes WHERE id = ?').bind(recipeId).run();
   if (r.photo_key && env.PHOTOS) await env.PHOTOS.delete(r.photo_key).catch(() => {});
   await audit(env, user.id, 'recipe.deleted', groupId, { recipe: recipeId });
