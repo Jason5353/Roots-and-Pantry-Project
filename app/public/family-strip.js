@@ -1,26 +1,20 @@
-// Family home page: "More from our kitchen" polaroids drift past endlessly, in a random order.
-// Every photo gets a turn before any repeats, then the order is shuffled again; photos added in
-// the last week come first. Pauses on hover, while a photo is zoomed, when the tab is hidden, and
-// with the "Pause the photos" button (WCAG 2.2.2). "Reduce motion" settings: the strip stays
-// still and can be scrolled by hand (the server's own random order, no JavaScript needed).
+// Family home page: "More from our kitchen" polaroids drift past endlessly, in sequence: photos
+// added in the last week first, then the rest, then round again (Jason 29 Nov: shuffling showed
+// close repeats with 10 or fewer photos). Pauses on hover, while a photo is zoomed, when the tab is
+// hidden, and with the "Pause the photos" button (WCAG 2.2.2). "Reduce motion" settings: the strip
+// stays still and can be scrolled by hand (no JavaScript needed).
 (() => {
   const strip = document.querySelector('.strip[data-roll]');
   if (!strip || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const pool = [...strip.children];
   if (pool.length < 2) return;
   const SPEED = 40; // pixels per second: about one photo every 5 to 6 seconds
-  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const fresh = pool.filter((f) => f.hasAttribute('data-new'));
-  let bag = [...shuffle(fresh), ...shuffle(pool.filter((f) => !fresh.includes(f)))];
+  const order = [...pool.filter((f) => f.hasAttribute('data-new')), ...pool.filter((f) => !f.hasAttribute('data-new'))];
+  let i = 0;
   let alt = false;
   const next = () => {
-    if (!bag.length) {
-      const showing = new Set([...strip.children].map((f) => f.dataset.src));
-      const rest = shuffle(pool.filter((f) => !showing.has(f.querySelector('img').src)));
-      bag = rest.length ? [...rest, ...shuffle(pool.filter((f) => showing.has(f.querySelector('img').src)))] : shuffle([...pool]);
-    }
-    const fig = bag.shift().cloneNode(true);
-    fig.dataset.src = fig.querySelector('img').src;
+    const fig = order[i].cloneNode(true);
+    i = (i + 1) % order.length;
     fig.querySelector('img').loading = 'eager';
     fig.classList.toggle('alt', (alt = !alt));
     return fig;
