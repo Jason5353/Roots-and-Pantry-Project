@@ -426,7 +426,8 @@ const blankSnap = ([icon, caption, cls]) => html`<figure class="snap ${cls}"><di
 export async function familyHomePage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const [members, all, photos, dealsStrip] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId, user.id), homePhotos(env, groupId), homeDeals(env, groupId, me)]);
+  const [members, all, photos] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId, user.id), homePhotos(env, groupId)]);
+  const dealsStrip = await homeDeals(env, groupId, me, all);
   const face = await facesFor(env, groupId);
   const base = `/family/g/${groupId}`;
   // Up to 4 of the family's own photos, in a different order each visit; placeholders until they add some.

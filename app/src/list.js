@@ -4,7 +4,8 @@ import { html, raw, now, randomId, clean } from './util.js';
 import { audit } from './services.js';
 import { famPage, membership } from './family.js';
 import { scaleLine } from '../public/scale.js';
-import { dealsForFamily, matchDeal, dealTag } from './localdeals.js';
+import { dealsForFamily, matchDeal, dealTag, dealCardHtml } from './localdeals.js';
+import { countEvent } from './stats.js';
 import { offerText } from './producer.js';
 
 export const MAX_ITEMS = 300;
@@ -28,6 +29,7 @@ export async function listPage(request, env, user, groupId, url) {
     const d = matchDeal(i.text, local.deals);
     if (d) { i.deal = d; if (!hits.has(d.id)) hits.set(d.id, { d, things: [] }); hits.get(d.id).things.push(i.text); }
   }
+  if (hits.size) await countEvent(env, groupId, [...hits.values()].map((h) => h.d), 'seen');
   const base = `/family/g/${groupId}`;
   // Group by recipe; typed-in things go under "Extras".
   const groups = new Map();
@@ -55,10 +57,12 @@ export async function listPage(request, env, user, groupId, url) {
   return famPage(env, user, me, {
     title: 'Shopping list',
     active: 'list',
-    body: html`<div class="herbs-2 herbs-page"><div class="wrap listpage">
+    body: html`<div class="herbs-2 herbs-page"><div class="wrap listpage${hits.size ? ' withdeals' : ''}">
       <h1 class="pageh1">Shopping list</h1>
       <p class="sub">Shared with the whole family. Whoever's at the shops can tick things off.${left ? ` ${left} to get.` : ''}</p>
       ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
+      <div class="listgrid">
+      <div class="listcol">
       <form method="post" action="${base}/list/add" class="addline">
         <label class="sr-only" for="newitem">Add something to the list</label>
         <input id="newitem" name="text" maxlength="120" placeholder="Add something, like eggs" autocomplete="off" ${url?.searchParams.get('done') === 'added' ? raw('autofocus') : ''} />
@@ -80,13 +84,15 @@ export async function listPage(request, env, user, groupId, url) {
         </details>
       </div>
       <p class="note">Ticks from others show when you reload the page.</p>` : ''}
-      ${hits.size ? html`<section class="listdeals" aria-labelledby="ld-h">
+      </div>
+      ${hits.size ? html`<aside class="listdeals" aria-labelledby="ld-h">
+        <span class="local"><span aria-hidden="true">📍</span> ${local.area?.town || local.area?.area_district || 'Near you'}</span>
         <h2 id="ld-h">Save on your list, buy local</h2>
-        <ul class="rows">${[...hits.values()].map(({ d, things }) => html`<li>
-          <p class="row-title"><b>${offerText(d)}</b> at <a href="${base}/deals#d-${d.id}">${d.p.business_name}</a></p>
-          <p class="row-meta">For: ${things.slice(0, 4).join(', ')}${things.length > 4 ? ` and ${things.length - 4} more` : ''}</p>
-        </li>`)}</ul>
-      </section>` : ''}
+        ${(() => { const n = new Set([...hits.values()].map(({ d }) => d.producer_id)).size; return html`<p class="sub">${n} independent ${n === 1 ? 'producer' : 'producers'} near you ${n === 1 ? 'has' : 'have'} offers on things you need.</p>`; })()}
+        <div class="sidedeals">${[...hits.values()].map(({ d, things }) => dealCardHtml(groupId, d, { forItems: things }))}</div>
+        <p class="note">Codes are used in the producer's own shop or at their stall. We never share your family's details with producers.</p>
+      </aside>` : ''}
+      </div>
     </div></div>`,
   });
 }

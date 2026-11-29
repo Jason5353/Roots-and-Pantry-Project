@@ -5,7 +5,7 @@
 import { html, sha256 } from './util.js';
 import { todayUK } from './producer.js';
 
-export const EVENTS = { seen: 'Shown to families', code: 'Codes opened', till: 'Shown at the till', shop: 'Visits to your shop' };
+export const EVENTS = { seen: 'Shown to families', code: 'Codes copied', till: 'Shown at the till', shop: 'Visits to your shop' };
 // Offers and specials have no code: we count when families see them and when they tap through to read them.
 export const OFFER_EVENTS = { seen: 'Shown to families', open: 'Tapped to read more' };
 
@@ -48,7 +48,7 @@ export async function statsPanel(env, producerId, deals) {
         <thead><tr><th scope="col">Deal</th>${Object.values(EVENTS).map((l) => html`<th scope="col">${l}</th>`)}</tr></thead>
         <tbody>${shown.map((d) => html`<tr><th scope="row">${d.title}</th>${Object.keys(EVENTS).map((ev) => html`<td>${get(d.id, ev, 'recent')} <span class="muted">(${get(d.id, ev, 'total')})</span></td>`)}</tr>`)}</tbody>
       </table></div>` : html`<p>No figures yet. They appear here once families near you start seeing your deals.</p>`}
-    <p class="note">Last 30 days, with all-time totals in brackets. Each family counts once a day per deal. These are totals only: we never tell you who saw or used a deal. "Codes opened" and "Visits to your shop" are counted when families tap them in the app, so the real number of sales may be different.</p>
+    <p class="note">Last 30 days, with all-time totals in brackets. Each family counts once a day per deal. These are totals only: we never tell you who saw or used a deal. "Codes copied" and "Visits to your shop" are counted when families tap them in the app, so the real number of sales may be different.</p>
   </section>`;
 }
 

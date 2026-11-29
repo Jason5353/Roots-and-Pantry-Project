@@ -52,3 +52,17 @@ document.addEventListener('toggle', (e) => {
   d.dataset.counted = '1';
   fetch(d.dataset.stat, { method: 'POST', body: new URLSearchParams({ ev: 'code' }), credentials: 'same-origin', keepalive: true }).catch(() => {});
 }, true);
+
+// Local deals: "Copy" puts the code on the clipboard and counts it for the producer's totals.
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-copycode]');
+  if (!btn) return;
+  const code = btn.dataset.copycode;
+  const said = btn.parentElement.querySelector('.copied');
+  try { await navigator.clipboard.writeText(code); if (said) said.textContent = 'Copied'; } catch { if (said) said.textContent = `Code: ${code}`; }
+  if (said) setTimeout(() => { said.textContent = ''; }, 2500);
+  if (btn.dataset.stat && !btn.dataset.counted) {
+    btn.dataset.counted = '1';
+    fetch(btn.dataset.stat, { method: 'POST', body: new URLSearchParams({ ev: 'code' }), credentials: 'same-origin', keepalive: true }).catch(() => {});
+  }
+});

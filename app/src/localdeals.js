@@ -78,29 +78,49 @@ const ends = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'nu
 // The small green tag beside an ingredient or list item.
 export const dealTag = (gid, d) => html`<a class="dealtag" href="/family/g/${gid}/deals#d-${d.id}"><span aria-hidden="true">🏷️</span> ${offerText(d)} · ${d.p.business_name}<span class="sr-only"> (local deal)</span></a>`;
 
-function dealCard(gid, d, uses = []) {
+// A little picture for each producer, from what they sell (like the demo's logo tiles).
+const ICONS = [
+  [/cheese|dairy|milk|butter|yogh?urt|cream/, '🧀', 0], [/honey|apiary|\bbees?\b/, '🍯', 1], [/sausage|bacon|beef|pork|lamb|meat|butcher|chicken|ham|game/, '🥩', 2],
+  [/jam|preserve|chutney|marmalade|pickle/, '🫙', 3], [/flour|bread|loaf|bak(e|ery)|mill/, '🌾', 4], [/cake|cupcake|brownie|scone|pastr|pie/, '🧁', 5],
+  [/\beggs?\b/, '🥚', 1], [/veg|potato|carrot|leek|onion|salad|fruit|apple|berr|farm shop|greengrocer/, '🥕', 6], [/coffee|tea\b/, '☕', 7],
+  [/beer|ale|brew|cider|wine|gin|spirit|distill/, '🍺', 1], [/fish|smoke|seafood/, '🐟', 8], [/chocolate|sweet|fudge|truffle|confection/, '🍫', 7],
+];
+const iconFor = (d) => {
+  const hay = `${d.products || ''} ${d.title || ''} ${d.p.business_name}`.toLowerCase();
+  const hit = ICONS.find(([re]) => re.test(hay));
+  return hit ? [hit[1], hit[2]] : ['🧺', 6];
+};
+
+// One producer deal, in the demo's look. opts: uses (recipe titles), forItems (list things), full (Deals tab extras).
+export function dealCardHtml(gid, d, { uses = [], forItems = [], full = false } = {}) {
   const p = d.p;
-  return html`<article class="deal" id="d-${d.id}" aria-labelledby="dh-${d.id}">
+  const [icon, tint] = iconFor(d);
+  const tillOk = d.how !== 'online';
+  const shopOk = d.online_url && d.how !== 'in_person';
+  return html`<article class="deal dcard" id="d-${d.id}" aria-labelledby="dh-${d.id}">
     <div class="top">
+      <span class="logo2 ic-${tint}" aria-hidden="true">${icon}</span>
       <div><h3 id="dh-${d.id}">${p.business_name}</h3><p class="where">${p.town || p.district} · ${p.near ? distance(p.miles) : 'delivers to you'}</p></div>
     </div>
     <p class="offer">${offerText(d)}</p>
     <p class="dealwhat">${d.title}</p>
-    <p class="dealmeta">${howText[d.how]} · until ${ends(d.ends_on)}${d.alcohol ? ' · 18+ only' : ''}</p>
-    ${d.redemption === 'code' && d.code ? html`<details class="codebox" data-stat="/family/g/${gid}/deals/${d.id}/stat">
-      <summary class="btn btn-ghost btn-sm">Show the code</summary>
-      <p class="code">${d.code}</p>
-      ${d.how !== 'online' ? html`<a class="btn btn-ghost btn-sm" href="/family/g/${gid}/deals/${d.id}/till">Show at the till</a>` : ''}
-    </details>` : html`<p class="mention">Just mention Roots &amp; Pantry when you buy.</p>`}
-    <div class="dealbtns">
-      ${d.online_url && d.how !== 'in_person' ? html`<a class="btn btn-green btn-sm" href="/family/g/${gid}/deals/${d.id}/go" rel="noopener noreferrer" target="_blank">Shop now<span class="sr-only"> at ${p.business_name} (opens in a new tab)</span></a>` : ''}
-      <a class="btn btn-ghost btn-sm" href="/p/${p.slug}">About ${p.business_name}</a>
-    </div>
-    ${d.small_print ? html`<p class="smallprint">${d.small_print}</p>` : ''}
-    ${d.allergens ? html`<p class="smallprint">Allergens: ${d.allergens}. Always check the label.</p>` : ''}
-    ${uses.length ? html`<p class="uses">In your recipes: ${uses.slice(0, 3).join(', ')}${uses.length > 3 ? ` and ${uses.length - 3} more` : ''}</p>` : ''}
+    ${full ? html`<p class="dealmeta">${howText[d.how]} · until ${ends(d.ends_on)}${d.alcohol ? ' · 18+ only' : ''}</p>` : ''}
+    ${d.redemption === 'code' && d.code ? html`<div class="codebox">
+      <span class="code">${d.code}</span>
+      <button type="button" class="btn btn-ghost btn-sm" data-copycode="${d.code}" data-stat="/family/g/${gid}/deals/${d.id}/stat">Copy<span class="sr-only"> the code for ${p.business_name}</span></button>
+      ${tillOk ? html`<a class="btn btn-ghost btn-sm" href="/family/g/${gid}/deals/${d.id}/till">Show at till<span class="sr-only">: ${p.business_name}</span></a>` : ''}
+      ${shopOk ? html`<a class="btn btn-green btn-sm" href="/family/g/${gid}/deals/${d.id}/go" rel="noopener noreferrer" target="_blank">Shop now ↗<span class="sr-only"> at ${p.business_name} (opens in a new tab)</span></a>` : ''}
+      <span class="copied" role="status"></span>
+    </div>` : html`<p class="mention">Just mention Roots &amp; Pantry when you buy.</p>
+      ${shopOk ? html`<div class="codebox"><a class="btn btn-green btn-sm" href="/family/g/${gid}/deals/${d.id}/go" rel="noopener noreferrer" target="_blank">Shop now ↗<span class="sr-only"> at ${p.business_name} (opens in a new tab)</span></a></div>` : ''}`}
+    ${full ? html`<p class="aboutp"><a href="/p/${p.slug}">About ${p.business_name}</a></p>` : ''}
+    ${full && d.small_print ? html`<p class="smallprint">${d.small_print}</p>` : ''}
+    ${full && d.allergens ? html`<p class="smallprint">Allergens: ${d.allergens}. Always check the label.</p>` : ''}
+    ${uses.length ? html`<p class="uses">In your recipes: ${uses.slice(0, 2).join(', ')}${uses.length > 2 ? ` and ${uses.length - 2} more` : ''}</p>` : ''}
+    ${forItems.length ? html`<p class="uses">For: ${forItems.slice(0, 3).join(', ')}${forItems.length > 3 ? ` and ${forItems.length - 3} more` : ''}</p>` : ''}
   </article>`;
 }
+const dealCard = (gid, d, uses = []) => dealCardHtml(gid, d, { uses, full: true });
 
 export async function dealsPage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
@@ -226,8 +246,9 @@ export async function goToShop(env, user, groupId, dealId) {
   return new Response(null, { status: 303, headers: { Location: d.online_url, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 }
 
-// A short row of local deals for the family home page (not for under 13s).
-export async function homeDeals(env, groupId, me) {
+// The family home page's local deals band (like the demo): the 3 deals that turn up most in the
+// family's recipes, then the nearest. Not for under 13s.
+export async function homeDeals(env, groupId, me, recipes = []) {
   if (isUnder13(me)) return '';
   const base = `/family/g/${groupId}`;
   const { area, deals } = await dealsForFamily(env, groupId, null, me);
@@ -235,20 +256,22 @@ export async function homeDeals(env, groupId, me) {
     return me.role === 'admin' ? html`<section class="block homedeals"><div class="wrap"><div class="callout"><p><b>Local deals:</b> <a href="${base}/people#area-h">set your area</a> to see exclusive deals from producers near you.</p></div></div></section>` : '';
   }
   if (!deals.length) return '';
-  const shown = deals.slice(0, 3);
-  await countEvent(env, groupId, shown, 'seen');
-  return html`<section class="block homedeals herbs-3" aria-labelledby="hd-h">
+  const usesFor = (d) => recipes.filter((r) => { try { return JSON.parse(r.ingredients).some((i) => matchDeal(i, [d])); } catch { return false; } }).map((r) => r.title);
+  const ranked = deals.map((d, i) => ({ d, uses: usesFor(d), i })).sort((a, b) => b.uses.length - a.uses.length || a.i - b.i).slice(0, 3);
+  await countEvent(env, groupId, ranked.map((x) => x.d), 'seen');
+  const place = area.town || area.area_district;
+  return html`<section class="deals-wrap" aria-labelledby="hd-h">
     <div class="wrap">
-      <div class="hdhead"><h2 id="hd-h">Local deals near you</h2><a class="btn btn-ghost btn-sm" href="${base}/deals">See all ${deals.length} deal${deals.length === 1 ? '' : 's'}</a></div>
-      <ul class="hdlist">${shown.map((d) => html`<li><a href="${base}/deals#d-${d.id}">
-        <span class="offer">${offerText(d)}</span>
-        <span class="hdwhat">${d.title}</span>
-        <span class="hdwho">${d.p.business_name} · ${d.p.near ? distance(d.p.miles) : 'delivers to you'}</span>
-      </a></li>`)}</ul>
+      <div class="dwhead">
+        <div><span class="local"><span aria-hidden="true">📍</span> Local to you · ${place}</span>
+          <h2 id="hd-h">Deals from producers down the road</h2>
+          <p class="sub">Exclusive codes from independent producers near ${place}, matched to what your family cooks.</p></div>
+        <a class="btn btn-ghost" href="${base}/deals">See all local deals →</a>
+      </div>
+      <div class="deals">${ranked.map(({ d, uses }) => dealCardHtml(groupId, d, { uses }))}</div>
     </div>
   </section>`;
 }
-
 // An offer tapped: count it, then show it on the producer's page.
 export async function goToOffer(env, user, groupId, offerId) {
   const me = await membership(env, groupId, user.id);
@@ -259,3 +282,4 @@ export async function goToOffer(env, user, groupId, offerId) {
   await countEvent(env, groupId, [o], 'open');
   return new Response(null, { status: 303, headers: { Location: `/p/${o.p.slug}#offer-${o.id}`, 'Cache-Control': 'no-store' } });
 }
+

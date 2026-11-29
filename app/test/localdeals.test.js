@@ -138,7 +138,7 @@ describe('home page deals and producer totals', () => {
     const pid = await producer({ name: 'Wrekin Bakery', district: 'TF1' });
     const did = await deal(pid, { title: 'Sourdough loaves', products: 'bread', how: 'both' });
     let home = await (await get(`/family/g/${gid}`, cookie)).text();
-    expect(home).toContain('Local deals near you');
+    expect(home).toContain('Deals from producers down the road');
     expect(home).toContain('Sourdough loaves');
     await get(`/family/g/${gid}`, cookie);
     const seen = () => env.DB.prepare("SELECT SUM(n) AS n FROM deal_stats WHERE deal_id = ? AND event = ?").bind(did, 'seen').first().then((r) => r.n);
