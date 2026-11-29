@@ -515,3 +515,7 @@ details.pact > summary.btn { gap: 6px }
 .strip .snap + .snap { margin-left: -36px }
 .strip .snap:nth-child(even) { transform: rotate(2.5deg) translateY(20px) }
 .strip.rolling .snap, .strip.rolling .snap + .snap { margin-left: 0; margin-right: -36px }
+/* endless random strip (family-strip.js moves it, one photo at a time) */
+.strip.js-roll { animation: none; will-change: transform }
+.strip.js-roll .snap:not(.alt) { transform: rotate(-2.5deg) }
+.strip.js-roll .snap.alt { transform: rotate(2.5deg) translateY(20px) }

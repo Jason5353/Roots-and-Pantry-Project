@@ -126,10 +126,10 @@ export async function dropMemberPhoto(env, groupId, userId) {
 }
 
 // ---------- home page photos ----------
-export const MAX_HOME_PHOTOS = 12;
+export const MAX_HOME_PHOTOS = 60;
 const PER_UPLOAD = 6;
 
-export const homePhotos = (env, groupId) => env.DB.prepare('SELECT id, caption, photo_key FROM family_photos WHERE group_id = ? ORDER BY created_at, id')
+export const homePhotos = (env, groupId) => env.DB.prepare('SELECT id, caption, photo_key, created_at FROM family_photos WHERE group_id = ? ORDER BY created_at, id')
   .bind(groupId).all().then((r) => r.results);
 
 export const homePhotoUrl = (groupId, p) => `/family/g/${groupId}/photos/${p.id}`;

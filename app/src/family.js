@@ -210,7 +210,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     photos: 'Photos added to your home page.',
     photosome: "Some photos were added. Others weren't photos we can use, or were over 10 MB.",
     nophotos: 'Choose one or more photos first.',
-    photosfull: 'You have the most home page photos we keep (12). Remove one to add another.',
+    photosfull: 'You have the most home page photos we keep (60). Remove one to add another.',
     photoremoved: 'Photo removed.',
     caption: 'Caption saved.',
     colour: 'Colour saved.',
@@ -506,7 +506,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
         <div class="wrap">
           <h2 id="kitchen-h">More from our kitchen</h2>
           <p class="sub">Cooked, eaten, photographed.</p>
-          <div class="strip" data-roll>${photos.map((p) => [Math.random(), p]).sort((x, y) => x[0] - y[0]).map(([, p]) => html`<figure class="snap"><img src="${homePhotoUrl(groupId, p)}" alt="${p.caption || 'Family photo'}" loading="lazy" decoding="async" /><figcaption>${p.caption}</figcaption></figure>`)}</div>
+          <div class="strip" data-roll>${photos.map((p) => [Math.random(), p]).sort((x, y) => x[0] - y[0]).map(([, p]) => html`<figure class="snap" ${p.created_at > now() - 7 * 86400 ? raw('data-new') : ''}><img src="${homePhotoUrl(groupId, p)}" alt="${p.caption || 'Family photo'}" loading="lazy" decoding="async" /><figcaption>${p.caption}</figcaption></figure>`)}</div>
         </div>
       </section>` : ''}`,
     head: photos.length ? raw('<script src="/family-strip.js" defer></script>') : '',
