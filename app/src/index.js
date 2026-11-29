@@ -18,6 +18,7 @@ import { dashboard, getEdit, postEdit, getNewDeal, postNewDeal, getEditDeal, pos
 
 const MAX_BODY = 32 * 1024;
 const MAX_IMPORT_BODY = 1024 * 1024; // CSV upload on /admin/outreach/import
+const MAX_PHOTOS_BODY = 40 * 1024 * 1024; // up to 6 home page photos at once (/family/g/:id/photos)
 const MAX_PHOTO_BODY = 12 * 1024 * 1024; // typed-in recipe with a photo (/family/g/:id/add)
 
 // Reject cross-site form posts (CSRF). Browsers send Sec-Fetch-Site and/or Origin on POST.
@@ -57,7 +58,8 @@ async function handle(request, env, ctx) {
   if (method === 'POST') {
     if (!sameOrigin(request, url)) return new Response('Forbidden', { status: 403 });
     const len = Number(request.headers.get('Content-Length') || 0);
-    const limit = path === '/admin/outreach/import' ? MAX_IMPORT_BODY : /^\/family\/g\/[A-Za-z0-9_-]+\/(add|r\/[A-Za-z0-9_-]+\/edit)$/.test(path) ? MAX_PHOTO_BODY : MAX_BODY;
+    const limit = path === '/admin/outreach/import' ? MAX_IMPORT_BODY : /^\/family\/g\/[A-Za-z0-9_-]+\/photos$/.test(path) ? MAX_PHOTOS_BODY
+      : /^\/family\/g\/[A-Za-z0-9_-]+\/(add|r\/[A-Za-z0-9_-]+\/edit|members\/[A-Za-z0-9_-]+\/photo)$/.test(path) ? MAX_PHOTO_BODY : MAX_BODY;
     if (len > limit) return new Response('Too large', { status: 413 });
     const type = request.headers.get('Content-Type') || '';
     if (!type.startsWith('application/x-www-form-urlencoded') && !type.startsWith('multipart/form-data')) return new Response('Unsupported', { status: 415 });

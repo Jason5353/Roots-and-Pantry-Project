@@ -421,3 +421,43 @@ details.pbig[open] { flex-basis: 100% }
 .famgrid .kidslink { margin-top: 18px }
 .done-row { margin: 28px 0 0 }
 .paddrow summary.btn { gap: 8px }
+
+/* Make it yours: photos, colour, categories */
+.av-img { object-fit: cover; background: var(--line); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line) }
+.snap img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 2px; background: var(--yolk-soft) }
+.collage .snap img { height: calc(100% - 0px) }
+.panel h3.label { font-size: 1rem; margin: 22px 0 10px }
+.coverpick { list-style: none; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px }
+.coverpick li { display: flex; flex-direction: column; gap: 8px; align-items: flex-start }
+.coverpick .snap { width: 100%; padding: 6px 6px 32px }
+.coverpick .snap img { aspect-ratio: 4/3; height: auto }
+.coverpick .snap figcaption { font-size: 18px; bottom: 6px }
+.coverpick details.pact[open] { width: 100% }
+.uploadbox { border: 2px dashed var(--ink-soft); border-radius: 16px; padding: 14px; display: grid; gap: 10px; margin: 8px 0 10px }
+.uploadbox label { font-weight: 700 }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px }
+.swatchform fieldset { border: 0; padding: 0; margin: 0 }
+.sw { position: relative }
+.sw input { position: absolute; opacity: 0; width: 44px; height: 44px; margin: 0 }
+.sw label { display: block; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); cursor: pointer }
+.sw input:checked + label { box-shadow: 0 0 0 3px var(--ink) }
+.sw input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 4px }
+.sw-red { background: #E0301E } .sw-green { background: #1F7A4D } .sw-blue { background: #2459B8 }
+.sw-purple { background: #7A3FB0 } .sw-orange { background: #A6510D } .sw-navy { background: #1E2A4A }
+.catchips { list-style: none; padding: 0; margin: 8px 0 14px; display: flex; flex-wrap: wrap; gap: 8px }
+.catchips .chip { display: inline-flex; align-items: center; gap: 4px; border: 2px solid var(--ink); border-radius: 999px; padding: 4px 6px 4px 14px; font-weight: 600; font-size: 15px; background: #fff }
+.catchips .chip:not(:has(form)) { padding-right: 14px }
+.catchips form { margin: 0 }
+.catchips .x { border: 0; background: none; cursor: pointer; min-width: 32px; min-height: 32px; border-radius: 50%; font-size: 14px; color: var(--ink) }
+.catchips .x:hover { background: var(--yolk-soft) }
+.catform { display: flex; gap: 10px; flex-wrap: wrap }
+.catform input { flex: 1; min-width: 180px; font: 500 17px var(--display); border: 2px solid var(--ink); border-radius: 14px; padding: 10px 14px; color: var(--ink) }
+
+/* the family book's colour: overrides the red accent on family pages */
+body.fam.fc-green { --pepper: #1F7A4D; --pepper-dark: #165C39 }
+body.fam.fc-blue { --pepper: #2459B8; --pepper-dark: #1B4590 }
+body.fam.fc-purple { --pepper: #7A3FB0; --pepper-dark: #5E2F8F }
+body.fam.fc-orange { --pepper: #A6510D; --pepper-dark: #7F3D09 }
+body.fam.fc-navy { --pepper: #1E2A4A; --pepper-dark: #121A30 }
+.pactbody input[type=file], .uploadbox input[type=file] { max-width: 100%; min-width: 0 }
+details.pact > summary.btn { gap: 6px }

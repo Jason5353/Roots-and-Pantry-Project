@@ -9,6 +9,7 @@ import { extractRecipe, pickCategory, pickTags, normaliseUrl } from './importer/
 import { buildManualRecipe, UNITS, splitIngredient } from './importer/manual.js';
 import { dealsForFamily, matchDeal, dealTag } from './localdeals.js';
 import { isChild, isUnder13 } from './children.js';
+import { catsOf } from './familylook.js';
 
 export const CATEGORIES = ['Dinners', 'Sunday roast & sides', 'Light bites & lunch', 'Breakfast & brunch', 'Baking & bread', 'Desserts & treats', 'Drinks'];
 export const MAX_RECIPES_PER_GROUP = 250; // fair use, stated in the FAQ
@@ -113,7 +114,7 @@ export async function getAdd(request, env, user, groupId, url, { values = {}, er
             <label for="category">Category</label>
             <select id="category" name="category">
               <option value="">Let us pick</option>
-              ${CATEGORIES.map((c) => html`<option ${c === values.category ? raw('selected') : ''}>${c}</option>`)}
+              ${catsOf(me).map((c) => html`<option ${c === values.category ? raw('selected') : ''}>${c}</option>`)}
             </select>
           </div>
           <div class="field">
@@ -161,7 +162,7 @@ function typeForm(env, base, me, v, errors, opts = {}) {
       <div class="row3">
         <div class="field">
           <label for="t-category">Category</label>
-          <select id="t-category" name="category">${CATEGORIES.map((c) => html`<option ${c === v.category ? raw('selected') : ''}>${c}</option>`)}</select>
+          <select id="t-category" name="category">${catsOf(me).map((c) => html`<option ${c === v.category ? raw('selected') : ''}>${c}</option>`)}</select>
         </div>
         ${num('serves', 'Serves', '', v.serves ?? 4, true)}
       </div>
@@ -198,7 +199,7 @@ function typeForm(env, base, me, v, errors, opts = {}) {
         <label for="photo">${editing?.photo_key ? 'Choose a different photo' : 'Photo'} <span class="opt">(optional)</span></label>
         <p class="hint" id="photo-hint">A JPG, PNG or WebP. We shrink it and remove location details before saving.${v.more || errors.length ? ' If you chose a photo before, choose it again.' : ''}</p>
         ${err('photo') ? html`<p class="error" id="photo-err">${err('photo')}</p>` : ''}
-        <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-hint${err('photo') ? ' photo-err' : ''}" />
+        <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" data-shrink="1600" data-preview="photo-preview" aria-describedby="photo-hint${err('photo') ? ' photo-err' : ''}" />
         <img id="photo-preview" class="photopreview" alt="Your photo" hidden />
       </div>`}
       <div class="savebar">
@@ -278,7 +279,7 @@ function checkTyped(values, me) {
     steps: values.steps, from: values.from, note: values.note,
     // Headings typed into an ingredient row ("# For the icing") have no amount.
     ingredients: values.rows.map((r) => (r.item.startsWith('#') && !r.amount ? { amount: '', unit: '', item: r.item } : r)),
-  }, { categories: CATEGORIES, addedBy: me.display_name, addedOn: '' });
+  }, { categories: catsOf(me), addedBy: me.display_name, addedOn: '' });
   if (built.error) return { errors: [{ field: fieldFor(built.error), msg: built.error }] };
   const r = built.recipe;
   r.ingredients = r.ingredients.map((l) => l.replace(/^#\s*/, '# '));
@@ -288,15 +289,19 @@ function checkTyped(values, me) {
 // Reads and stores an uploaded photo. Returns {} (none chosen), { key, type } or { errors }.
 async function savePhoto(env, groupId, recipeId, form, me = null) {
   if (isUnder13(me)) return {}; // under 13s can't upload photos
-  const file = form.get('photo');
+  return storeUpload(env, form.get('photo'), `g/${groupId}/${recipeId}`);
+}
+
+// Checks one uploaded photo and saves it to R2 as <keyBase>-<random>.<ext>, with location and camera details removed.
+export async function storeUpload(env, file, keyBase, field = 'photo') {
   if (!file || typeof file !== 'object' || !file.size) return {};
-  if (file.size > MAX_UPLOAD_BYTES) return { errors: [{ field: 'photo', msg: 'That photo is too big (over 10 MB). Try a smaller one.' }] };
+  if (file.size > MAX_UPLOAD_BYTES) return { errors: [{ field, msg: 'That photo is too big (over 10 MB). Try a smaller one.' }] };
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = photoKind(bytes);
-  if (!type) return { errors: [{ field: 'photo', msg: "That file isn't a photo we can use. Try a JPG or PNG." }] };
+  if (!type) return { errors: [{ field, msg: "That file isn't a photo we can use. Try a JPG or PNG." }] };
   if (!env.PHOTOS) return {};
   // A fresh name each time, so browsers never show an old cached photo.
-  const key = `g/${groupId}/${recipeId}-${randomId(4)}.${PHOTO_TYPES[type]}`;
+  const key = `${keyBase}-${randomId(4)}.${PHOTO_TYPES[type]}`;
   await env.PHOTOS.put(key, stripPhotoData(bytes), { httpMetadata: { contentType: type } });
   return { key, type };
 }
@@ -438,7 +443,7 @@ export async function postAdd(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
   if (form.get('mode') === 'type') return postType(request, env, user, groupId, me, form);
-  const values = { url: cleanText(form.get('url'), 2000), category: CATEGORIES.includes(form.get('category')) ? form.get('category') : '', note: cleanText(form.get('note'), 200) };
+  const values = { url: cleanText(form.get('url'), 2000), category: catsOf(me).includes(form.get('category')) ? form.get('category') : '', note: cleanText(form.get('note'), 200) };
   const again = (msg) => getAdd(request, env, user, groupId, null, { values, errors: [{ field: 'url', msg }] });
   let u;
   try { u = new URL(values.url); } catch { return again("That doesn't look like a web link. Copy it from your browser's address bar, starting https://"); }
@@ -472,7 +477,7 @@ export async function postAdd(request, env, user, groupId, form) {
     return again("We couldn't find a recipe on that page. It might be an article or a video rather than a recipe. We've noted the site so we can teach the importer.");
   }
   const title = (r.title || 'Untitled recipe').slice(0, 150);
-  const category = pickCategory({ title, ...r.raw }, CATEGORIES, values.category);
+  const category = pickCategory({ title, ...r.raw }, catsOf(me), values.category);
   const tags = pickTags({ ...r, title }, r.raw);
   const id = randomId(12);
 
@@ -637,6 +642,22 @@ export async function postDeleteRecipe(request, env, user, groupId, recipeId) {
   if (r.photo_key && env.PHOTOS) await env.PHOTOS.delete(r.photo_key).catch(() => {});
   await audit(env, user.id, 'recipe.deleted', groupId, { recipe: recipeId });
   return new Response(null, { status: 303, headers: { Location: `/family/g/${groupId}?done=deleted`, 'Cache-Control': 'no-store' } });
+}
+
+// Sends a stored photo: private to the family, never cached by shared caches.
+export async function sendPhoto(env, key, type) {
+  if (!key || !env.PHOTOS) return null;
+  const obj = await env.PHOTOS.get(key);
+  if (!obj) return null;
+  return new Response(obj.body, {
+    headers: {
+      'Content-Type': PHOTO_TYPES[type] ? type : 'application/octet-stream',
+      'Cache-Control': 'private, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    },
+  });
 }
 
 // Photos are private to the family: served only to members, never cached by shared caches.

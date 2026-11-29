@@ -6,6 +6,7 @@ import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
 import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
+import { colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
 import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
 import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
@@ -43,11 +44,11 @@ export const groupsFor = (env, userId) => env.DB.prepare(
 ).bind(userId).all().then((r) => r.results);
 
 export const membership = (env, groupId, userId) => env.DB.prepare(
-  'SELECT g.id, g.name, m.role, m.display_name, m.age_band, m.picture, m.parent_id FROM family_members m JOIN family_groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ?',
+  'SELECT g.id, g.name, g.colour, g.categories, m.user_id, m.role, m.display_name, m.age_band, m.picture, m.parent_id, m.photo_key FROM family_members m JOIN family_groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ?',
 ).bind(groupId, userId).first();
 
 const membersOf = (env, groupId) => env.DB.prepare(
-  "SELECT m.user_id, m.display_name, m.role, m.joined_at, m.age_band, m.picture FROM family_members m WHERE m.group_id = ? ORDER BY m.age_band != 'adult', m.role, m.display_name COLLATE NOCASE",
+  "SELECT m.user_id, m.display_name, m.role, m.joined_at, m.age_band, m.picture, m.photo_key FROM family_members m WHERE m.group_id = ? ORDER BY m.age_band != 'adult', m.role, m.display_name COLLATE NOCASE",
 ).bind(groupId).all().then((r) => r.results);
 
 const pendingInvites = (env, groupId, t = now()) => env.DB.prepare(
@@ -182,8 +183,8 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
   const child = isChild(me);
-  const [members, invites, area, kids, key] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId), familyArea(env, groupId),
-    childrenOf(env, groupId), child ? null : kidsKeyFor(env, groupId)]);
+  const [members, invites, area, kids, key, photos] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId), familyArea(env, groupId),
+    childrenOf(env, groupId), child ? null : kidsKeyFor(env, groupId), child ? [] : homePhotos(env, groupId)]);
   const kidById = Object.fromEntries(kids.map((k) => [k.user_id, k]));
   const admin = me.role === 'admin';
   const admins = countAdmins(members);
@@ -203,6 +204,19 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     childremoved: 'Child account removed. Recipes they added stay in the book.',
     kidslink: 'New child sign-in link made. The old one no longer works.',
     badpin: 'That PIN was too easy to guess, so it wasn\'t changed. Choose another.',
+    photo: 'Photo saved.',
+    photobad: "That file isn't a photo we can use, or it's over 10 MB. Try a JPG or PNG.",
+    photos: 'Photos added to your home page.',
+    photosome: "Some photos were added. Others weren't photos we can use, or were over 10 MB.",
+    nophotos: 'Choose one or more photos first.',
+    photosfull: 'You have the most home page photos we keep (12). Remove one to add another.',
+    photoremoved: 'Photo removed.',
+    caption: 'Caption saved.',
+    colour: 'Colour saved.',
+    cats: 'Categories saved.',
+    catempty: 'Type a category name first.',
+    catfull: 'You have the most categories we keep (20). Remove one to add another.',
+    catlast: "You need at least one category, so that one wasn't removed.",
   }[url?.searchParams.get('done')];
   const tellFlash = child && {
     told: "Your grown-up has been sent a message. If you can, go and find them now too.",
@@ -220,6 +234,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     const kid = kidById[m.user_id];
     const canKid = kid && !child && (admin || kid.parent_id === user.id);
     const actions = child ? '' : html`
+      ${canChangePhoto(me, user, m) ? photoForm(base, m, user) : ''}
       ${self && !kid ? html`<details class="pact"><summary class="btn btn-ghost btn-sm">Change your name</summary><div class="pactbody">
         <form method="post" action="${base}/me" class="nameform" novalidate>
           <label for="my-name">Your name in this family</label>
@@ -236,7 +251,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
           <form method="post" action="${base}/members/${m.user_id}/remove"><button class="btn btn-red btn-sm" type="submit">Remove ${m.display_name} from the family</button></form>
         </div></details>` : ''}`;
     return html`<li class="person">
-      <span class="pav">${avatar(m.display_name, m.picture)}</span>
+      <span class="pav">${avatar(m.display_name, m.picture, memberPhotoUrl(groupId, m))}</span>
       <div class="nm"><b>${m.display_name}</b>${self ? ' (you)' : ''}<br />
         ${m.role === 'admin' ? html`<span class="role admin">Admin</span>` : html`<span class="role">Member</span>`}${ageTag(m)}
         ${kid ? childMeta(kid) : html`<p class="pmeta">Joined ${fmtDate(m.joined_at)}</p>`}
@@ -280,13 +295,12 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     <p class="pmeta">One person can belong to several family books (like a grandparent in each of their children's books) and switch between them from their menu.</p>`}
   </section>`;
 
-  const bookPanel = html`<section class="panel" aria-labelledby="book-h">
-    <h2 id="book-h">Our family book</h2>
-    ${admin ? html`<form method="post" action="${base}/rename" novalidate>
+  const bookPanelHtml = bookPanel(base, groupId, me, photos, {
+    nameForm: admin ? html`<form method="post" action="${base}/rename" novalidate>
       ${field({ id: 'family_name', label: 'Family name', value: values.family_name ?? me.name, autocomplete: 'off', max: 60, hint: `Shown as "${title}".`, error: err('family_name') })}
       <button class="btn btn-red btn-sm" type="submit">Save name</button>
-    </form>` : html`<p><b>${title}</b></p><p class="note">Only admins can change the family settings.</p>`}
-  </section>`;
+    </form>` : html`<p><b>${title}</b></p><p class="note">Only admins can change the family settings.</p>`,
+  });
 
   const leavePanel = html`<section class="panel" aria-labelledby="leave-h">
     <h2 id="leave-h">${admin ? 'Leave or delete' : 'Leave this family'}</h2>
@@ -309,6 +323,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
   return famPage(env, user, me, {
     title: 'Family',
     active: 'family',
+    head: child ? '' : raw('<script src="/family-add.js" defer></script>'),
     status: errors.length || kidForm.errors?.length ? 400 : status,
     body: html`<div class="wrap pagehead">
       ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
@@ -321,7 +336,8 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     </div>
     ${child ? html`<div class="wrap famone">${tellBox(base, tellFlash)}${peoplePanel}</div>` : html`<div class="wrap famgrid">
       <div class="famcol">
-        ${bookPanel}
+        ${bookPanelHtml}
+        ${categoriesPanel(base, me)}
         ${admin ? areaSettings(base, area || {}, values, areaError) : ''}
         ${leavePanel}
       </div>
@@ -335,7 +351,8 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
 // ---------- family look (same as the demo and the Lewis family site) ----------
 
 const COLOURS = ['#E0301E', '#1F7A4D', '#2F6FDB', '#8A4FBF', '#B4580F', '#1E2A4A'];
-export function avatar(name, picture = null) {
+export function avatar(name, picture = null, photo = '') {
+  if (photo) return html`<img class="av av-img" src="${photo}" alt="" />`;
   if (picture) return html`<span class="av av-pic" aria-hidden="true">${pictureOf(picture)}</span>`;
   const words = String(name).trim().split(/\s+/);
   const initials = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0][0]).toUpperCase();
@@ -367,7 +384,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
       </nav>
       <div class="spacer"></div>
       <details class="who">
-        <summary>${avatar(me.display_name, me.picture)}<span class="nm">${me.display_name}</span><span class="sr-only"> – your menu</span></summary>
+        <summary>${avatar(me.display_name, me.picture, memberPhotoUrl(me.id, me))}<span class="nm">${me.display_name}</span><span class="sr-only"> – your menu</span></summary>
         <div class="whomenu">
           <p class="whoami">${child ? `Signed in as ${me.display_name}` : `Signed in as ${user.email}`}</p>
           ${groups.length > 1 ? html`<p class="whohead">Switch family</p><ul>${groups.map((g) => html`<li><a href="/family/g/${g.id}" ${g.id === me.id ? raw('aria-current="page"') : ''}>${bookTitle(g.name)}</a></li>`)}</ul>` : ''}
@@ -393,7 +410,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
   const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
     ${nav.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
   </nav>`;
-  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${child ? '' : raw('<link rel="manifest" href="/manifest.webmanifest" /><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" /><meta name="theme-color" content="#1F7A4D" /><script src="/family-app.js" defer></script>')}${head}`, header, footer, after: tabbar });
+  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: `fam ${colourClass(me)}`.trim(), head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${child ? '' : raw('<link rel="manifest" href="/manifest.webmanifest" /><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" /><meta name="theme-color" content="#1F7A4D" /><script src="/family-app.js" defer></script>')}${head}`, header, footer, after: tabbar });
 }
 
 const PLACEHOLDER_SNAPS = [
@@ -408,8 +425,11 @@ const blankSnap = ([icon, caption, cls]) => html`<figure class="snap ${cls}"><di
 export async function familyHomePage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const [members, all] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId, user.id)]);
+  const [members, all, photos] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId, user.id), homePhotos(env, groupId)]);
   const base = `/family/g/${groupId}`;
+  // Up to 4 of the family's own photos, in a different order each visit; placeholders until they add some.
+  const shown = photos.map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(([, p]) => p);
+  const photoSnap = (p, cls) => html`<figure class="snap ${cls}"><img src="${homePhotoUrl(groupId, p)}" alt="" /><figcaption>${p.caption}</figcaption></figure>`;
   const q = (url?.searchParams.get('q') || '').trim().slice(0, 80);
   const cat = url?.searchParams.get('c') || '';
   const by = url?.searchParams.get('by') || '';
@@ -421,7 +441,8 @@ export async function familyHomePage(request, env, user, groupId, url) {
   const lead = count === 0
     ? 'Our shared recipe book. Spot a recipe online, share it here, and the whole family can find it.'
     : `${count} ${count === 1 ? 'recipe' : 'recipes'} saved by the family. Find one, share one, and grab a deal from producers down the road.`;
-  const cats = CATEGORIES.filter((c) => all.some((r) => r.category === c));
+  const own = catsOf(me);
+  const cats = [...own, ...new Set(all.map((r) => r.category).filter((c) => c && !own.includes(c)))].filter((c) => all.some((r) => r.category === c));
   const people = [...new Set(all.map((r) => r.added_by_name))];
   const link = (params) => {
     const p = new URLSearchParams();
@@ -445,12 +466,12 @@ export async function familyHomePage(request, env, user, groupId, url) {
               <button class="btn btn-red" type="submit">Search</button>
             </form>
           </div>
-          <div class="collage" aria-hidden="true">${PLACEHOLDER_SNAPS.map(blankSnap)}</div>
+          <div class="collage" aria-hidden="true">${shown.length ? shown.map((p, i) => photoSnap(p, `c${i + 1}`)) : PLACEHOLDER_SNAPS.map(blankSnap)}</div>
         </div>
       </section>
       ${count === 0 ? html`<section class="block">
         <div class="wrap empty">
-          ${blankSnap(['🍳', 'Your first recipe', 'tilt-l'])}
+          ${shown.length ? photoSnap(shown[0], 'tilt-l') : blankSnap(['🍳', 'Your first recipe', 'tilt-l'])}
           <p>No recipes yet. Share the first one and it'll appear here.</p>
           <a class="btn btn-red" href="${base}/add">+ Add the first recipe</a>
           ${alone && me.role === 'admin' ? html`<p class="nudge">Cooking's better together. <a href="${base}/people">Invite your family</a> so they can add theirs too.</p>` : ''}
@@ -691,6 +712,7 @@ export async function postMemberAction(request, env, user, groupId, memberId, ac
     await audit(env, user.id, 'family.role', groupId, { member: memberId, role });
     return back(`/family/g/${groupId}/people`, 'role');
   }
+  await dropMemberPhoto(env, groupId, memberId);
   await env.DB.prepare('DELETE FROM family_members WHERE group_id = ? AND user_id = ?').bind(groupId, memberId).run();
   await env.DB.prepare('DELETE FROM favourites WHERE user_id = ? AND recipe_id IN (SELECT id FROM recipes WHERE group_id = ?)').bind(memberId, groupId).run();
   await audit(env, user.id, 'family.removed', groupId, { member: memberId });
@@ -758,6 +780,7 @@ export async function postLeave(request, env, user, groupId) {
   if (me.role === 'admin' && countAdmins(members) === 1) {
     return peoplePage(request, env, user, groupId, { errors: [{ field: 'leave-h', msg: "You're the only admin. Make someone else an admin first, then you can leave." }] });
   }
+  await dropMemberPhoto(env, groupId, user.id);
   await env.DB.prepare('DELETE FROM family_members WHERE group_id = ? AND user_id = ?').bind(groupId, user.id).run();
   await env.DB.prepare('DELETE FROM favourites WHERE user_id = ? AND recipe_id IN (SELECT id FROM recipes WHERE group_id = ?)').bind(user.id, groupId).run();
   await audit(env, user.id, 'family.left', groupId);
@@ -793,6 +816,8 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     if (!isChild(me)) return back(`/family/g/${m[1]}`);
     return famPage(env, user, me, { title: 'Welcome', body: welcomeBody(env, me, `/family/g/${m[1]}`) });
   }
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/members/${ID}/photo$`))) && method === 'GET') return memberPhoto(env, await membership(env, m[1], user.id), m[1], m[2]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/photos/${ID}$`))) && method === 'GET') return homePhoto(env, await membership(env, m[1], user.id), m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/phone$`))) && method === 'GET') return phonePage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return dealsPage(request, env, user, m[1], url);
@@ -821,6 +846,16 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     if (path.endsWith('/kids-link')) return postNewKidsLink(env, user, me, gid);
     if (path.endsWith('/children')) return postAddChild(env, user, me, gid, form, { rerender: (kidForm) => peoplePage(request, env, user, gid, { kidForm }) });
     return m[3] === 'remove' ? postRemoveChild(env, user, me, gid, m[2]) : postUpdateChild(env, user, me, gid, m[2], form);
+  }
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/(?:colour|categories/(add|remove)|photos|photos/${ID}(?:/(remove))?|members/${ID}/photo)$`)))) {
+    const gid = m[1];
+    const me = await membership(env, gid, user.id);
+    if (!me) return null;
+    if (path.endsWith('/colour')) return postColour(env, user, me, gid, form);
+    if (m[2]) return postCategory(env, user, me, gid, form, m[2]);
+    if (path.endsWith('/photos')) return postHomePhotos(env, user, me, gid, form);
+    if (m[5]) return postMemberPhoto(env, user, me, gid, m[5], form);
+    return postHomePhotoAction(env, user, me, gid, m[3], m[4] || 'caption', form);
   }
   if ((m = path.match(new RegExp(`^/family/g/${ID}/tell$`)))) {
     const me = await membership(env, m[1], user.id);
