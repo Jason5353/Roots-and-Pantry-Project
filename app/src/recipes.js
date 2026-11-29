@@ -530,7 +530,11 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
     ['Total', !r.prep_mins && !r.cook_mins ? mins(r.total_mins) : ''],
     ['Serves', r.serves ? String(r.serves) : r.yield_text || ''],
   ].filter(([, v]) => v);
-  const flash = { added: 'Saved to the recipe book. Everyone in the family can see it now.', edited: 'Changes saved.' }[url?.searchParams.get('done')];
+  const done = url?.searchParams.get('done') || '';
+  const listed = done.match(/^listed-(\d+)$/);
+  const flash = listed
+    ? html`${listed[1]} ${listed[1] === '1' ? 'ingredient' : 'ingredients'} added to the <a href="${base}/list">shopping list</a>.`
+    : { added: 'Saved to the recipe book. Everyone in the family can see it now.', edited: 'Changes saved.', listfull: `The shopping list is full. Clear some ticked items first.` }[done];
   return famPage(env, user, me, {
     title: r.title,
     head: raw('<script type="module" src="/family-recipe.js"></script>'),
@@ -580,6 +584,10 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
             <form method="post" action="${base}/r/${r.id}/fav" class="favform" data-fav>
               <input type="hidden" name="back" value="${base}/r/${r.id}" />
               <button type="submit" class="btn btn-ghost btn-fav" aria-pressed="${fav ? 'true' : 'false'}"><span aria-hidden="true" data-icon>${fav ? '❤️' : '🤍'}</span> <span data-label>${fav ? 'In your favourites' : 'Add to favourites'}</span></button>
+            </form>
+            <form method="post" action="${base}/r/${r.id}/list" class="favform">
+              <input type="hidden" name="serves" id="listserves" value="${r.serves || ''}" />
+              <button type="submit" class="btn btn-red"><span aria-hidden="true">🛒</span> Add to shopping list</button>
             </form>
             <button type="button" class="btn btn-ghost" id="wake" aria-pressed="false" hidden>Keep screen on</button>
             ${r.source_url ? html`<a class="btn btn-ghost" href="${r.source_url}" rel="noopener noreferrer" target="_blank">Open original<span class="sr-only"> (opens in a new tab)</span></a>` : ''}

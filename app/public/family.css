@@ -270,3 +270,34 @@ fieldset.ingfield.has-error { padding-left: 14px }
 @media (prefers-reduced-motion: reduce) { .heart:hover { transform: none } }
 .btn-fav[aria-pressed="true"] { border-color: var(--pepper); }
 h1.pageh1 { font-weight: 800; font-size: clamp(36px, 5vw, 56px); letter-spacing: -.03em; line-height: 1; margin: 0 0 10px }
+
+/* shopping list (demo look) */
+.listpage { padding-top: 40px; max-width: 760px }
+.count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; background: var(--pepper-dark); color: #fff; font-size: 12px; font-weight: 800; margin-left: 4px; padding: 0 6px; vertical-align: 1px }
+.tabbar a { position: relative }
+.tabbar .count { position: absolute; top: 0; right: 4px; margin: 0 }
+.addline { display: flex; gap: 10px; margin: 0 0 18px }
+.addline input { flex: 1; min-width: 0; box-shadow: 5px 5px 0 var(--yolk) }
+.addline .btn { flex: none }
+.listcard { background: var(--yolk-soft); border-radius: 22px; padding: 20px 24px }
+.listcard section + section { margin-top: 22px }
+.listcard h2 { margin: 0 0 2px; font-size: 20px; display: flex; align-items: center; gap: 8px; font-weight: 800 }
+.listcard h2 a { color: inherit }
+.sharedby { margin: 0 0 6px; font-size: 14px; color: var(--ink-soft) }
+.listcard ul { list-style: none; margin: 0; padding: 0 }
+.listcard li { border-top: 1px dashed #D9BE6E; display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap }
+.listcard li form { margin: 0 }
+.listcard li form[data-tick] { flex: 1; min-width: 0 }
+.tick { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 10px 0; background: none; border: 0; font: 400 1.0625rem/1.4 var(--display); color: var(--ink); text-align: left; cursor: pointer }
+.tick .box { width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 6px; flex: none; background: #fff; margin-top: 1px }
+.tick[aria-pressed="true"] .box { background: var(--basil); border-color: var(--basil); box-shadow: inset 0 0 0 3px #fff }
+.listcard li.done .t { text-decoration: line-through; color: var(--ink-soft) }
+.listcard .who { font-size: 13px; color: var(--ink-soft) }
+.listcard .rm { width: 44px; height: 44px; border: 0; background: none; color: var(--ink-soft); cursor: pointer; font-size: 16px; border-radius: 50% }
+.listcard .rm:hover { background: #FDECEA; color: var(--pepper-dark) }
+.listempty { color: var(--ink-soft); margin: 0 }
+.listtools { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; margin: 16px 0 0 }
+.listtools form { margin: 0 }
+.listtools details.delconfirm { margin-left: 0 }
+.listcard .who { order: 3; flex-basis: 100%; padding: 0 0 8px 36px; margin-top: -8px }
+.listcard li form[data-remove] { order: 2 }

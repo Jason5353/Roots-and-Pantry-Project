@@ -8,7 +8,28 @@ document.addEventListener('submit', async (e) => {
   try {
     const res = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)), headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     if (!res.ok) throw new Error(String(res.status));
-    const { fav } = await res.json();
+    const data = await res.json();
+    // Shopping list: tick / untick, or remove.
+    if ('removed' in data || 'done' in data) {
+      const li = form.closest('li');
+      const wasOpen = li && !li.classList.contains('done');
+      // Keep the red "to get" count on the List tab in step.
+      const bump = (d) => document.querySelectorAll('.count').forEach((c) => {
+        const n = Math.max(0, Number(c.textContent) + d);
+        c.textContent = String(n);
+        c.hidden = n === 0;
+        const sr = c.nextElementSibling;
+        if (sr?.classList.contains('sr-only')) sr.textContent = n ? ` (${n} to get)` : '';
+      });
+      if (data.removed) { if (wasOpen) bump(-1); li?.remove(); return; }
+      if (wasOpen === data.done) bump(data.done ? -1 : 1);
+      li?.classList.toggle('done', data.done);
+      btn.setAttribute('aria-pressed', data.done ? 'true' : 'false');
+      li?.querySelector('.who')?.remove();
+      if (data.done && li) { const w = document.createElement('span'); w.className = 'who'; w.textContent = `${data.by} got it`; form.after(w); }
+      return;
+    }
+    const { fav } = data;
     btn.setAttribute('aria-pressed', fav ? 'true' : 'false');
     const icon = btn.querySelector('[data-icon]') || btn.querySelector('[aria-hidden]');
     if (icon) icon.textContent = fav ? '❤️' : '🤍';

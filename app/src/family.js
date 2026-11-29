@@ -5,6 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
+import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
 import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
 
 export const familyOpen = (env) => env.FAMILY_SIGNUP_OPEN === 'true';
@@ -309,13 +310,13 @@ const NAV = [
 // Page shell for everything inside a family: the family's own header, tabs, person menu and footer.
 export async function famPage(env, user, me, { title, active = '', body, status = 200, head = '' }) {
   const base = `/family/g/${me.id}`;
-  const groups = await groupsFor(env, user.id);
+  const [groups, toBuy] = await Promise.all([groupsFor(env, user.id), listCount(env, me.id)]);
   const current = (key) => (active === key ? raw('aria-current="page" class="on"') : '');
   const header = html`<header class="site fam">
     <div class="wrap">
       <a href="${base}" class="famlogo"><b>${me.name} Family</b><span>Recipes</span></a>
       <nav class="main" aria-label="${me.name} Family Recipes">
-        ${NAV.map(([href, label, key]) => html`<a href="${base}${href}" ${current(key)}>${label}</a>`)}
+        ${NAV.map(([href, label, key]) => html`<a href="${base}${href}" ${current(key)}>${label}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
       </nav>
       <div class="spacer"></div>
       <details class="who">
@@ -342,7 +343,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
     </div>
   </footer>`;
   const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
-    ${NAV.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}</a>`)}
+    ${NAV.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
   </nav>`;
   return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${head}`, header, footer, after: tabbar });
 }
@@ -433,7 +434,6 @@ export async function familyHomePage(request, env, user, groupId, url) {
 }
 
 const COMING = {
-  list: ['Shopping list', 'One list the whole family can add to. Add a recipe\'s ingredients in one tap, tick things off in the shop, and see local deals beside them.'],
   deals: ['Local deals', 'Offers from independent producers near you, matched to what your family cooks.'],
 };
 
@@ -724,11 +724,17 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
   if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
-  if ((m = path.match(new RegExp(`^/family/g/${ID}/(list|deals)$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], { list: 'list', deals: 'deals' }[m[2]]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], 'deals');
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/list$`))) && method === 'GET') return listPage(request, env, user, m[1], url);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/list/(add|clear-done|empty)$`))) && method === 'POST') {
+    return m[2] === 'add' ? postAddItem(request, env, user, m[1], form) : postClear(request, env, user, m[1], m[2] === 'empty' ? 'empty' : 'done');
+  }
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/list/${ID}/(tick|remove)$`))) && method === 'POST') return postItemAction(request, env, user, m[1], m[2], m[3]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/add$`)))) return method === 'GET' ? getAdd(request, env, user, m[1], url) : postAdd(request, env, user, m[1], form);
-  if ((m = path.match(new RegExp(`^/family/g/${ID}/r/${ID}(?:/(photo|delete|edit|fav))?$`)))) {
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/r/${ID}(?:/(photo|delete|edit|fav|list))?$`)))) {
     const [, gid, rid, act] = m;
     if (act === 'fav') return method === 'POST' ? postFav(request, env, user, gid, rid, form) : null;
+    if (act === 'list') return method === 'POST' ? postRecipeToList(request, env, user, gid, rid, form) : null;
     if (act === 'edit') return method === 'GET' ? getEdit(request, env, user, gid, rid) : postEdit(request, env, user, gid, rid, form);
     if (method === 'GET' && !act) return recipePage(request, env, user, gid, rid, url);
     if (method === 'GET' && act === 'photo') return recipePhoto(request, env, user, gid, rid);

@@ -14,6 +14,8 @@ if (out && box) {
     out.textContent = String(serves);
     const fact = document.getElementById('servesfact');
     if (fact) fact.textContent = String(serves);
+    const ls = document.getElementById('listserves');
+    if (ls) ls.value = String(serves);
     lines.forEach(({ el, text }) => { el.textContent = scaleLine(text, serves / base); });
     minus.disabled = serves <= 1;
     plus.disabled = serves >= 48;
