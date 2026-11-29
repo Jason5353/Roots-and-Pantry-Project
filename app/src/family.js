@@ -351,6 +351,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
           ${groups.length > 1 ? html`<p class="whohead">Switch family</p><ul>${groups.map((g) => html`<li><a href="/family/g/${g.id}" ${g.id === me.id ? raw('aria-current="page"') : ''}>${bookTitle(g.name)}</a></li>`)}</ul>` : ''}
           <ul>
             <li><a href="${base}/people">${child ? 'Our family' : 'People and settings'}</a></li>
+            ${child ? '' : html`<li><a href="${base}/phone" ${active === 'phone' ? raw('aria-current="page"') : ''}>Add recipes from your phone</a></li>`}
             ${groups.length < MAX_GROUPS_PER_PERSON && !child ? html`<li><a href="/family/new">Start another family</a></li>` : ''}
             ${user.is_producer ? html`<li><a href="/producer">My producer listing</a></li>` : ''}
             ${user.role === 'owner' || user.role === 'moderator' ? html`<li><a href="/admin">Admin</a></li>` : ''}
@@ -370,7 +371,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
   const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
     ${nav.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
   </nav>`;
-  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${head}`, header, footer, after: tabbar });
+  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${child ? '' : raw('<link rel="manifest" href="/manifest.webmanifest" /><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" /><meta name="theme-color" content="#1F7A4D" /><script src="/family-app.js" defer></script>')}${head}`, header, footer, after: tabbar });
 }
 
 const PLACEHOLDER_SNAPS = [
@@ -749,6 +750,7 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     const m = path.match(/^\/family\/join\/([A-Za-z0-9_-]{20,60})$/);
     return m && method === 'GET' ? joinLink(request, env, user, m[1]) : null;
   }
+  if (path === '/family/share' && method === 'GET') return sharePage(request, env, user, url);
   if (!user) return needUser();
   if (path === '/family' && method === 'GET') return familyHome(request, env, user, url);
   if (path === '/family/new') return method === 'GET' ? getNewGroup(request, env, user) : postNewGroup(request, env, user, form);
@@ -769,6 +771,7 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     if (!isChild(me)) return back(`/family/g/${m[1]}`);
     return famPage(env, user, me, { title: 'Welcome', body: welcomeBody(env, me, `/family/g/${m[1]}`) });
   }
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/phone$`))) && method === 'GET') return phonePage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return dealsPage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/till$`))) && method === 'GET') return tillPage(request, env, user, m[1], m[2]);
@@ -813,4 +816,87 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   if ((m = path.match(new RegExp(`^/family/g/${ID}/invites/${ID}/(resend|cancel)$`)))) return postInviteAction(request, env, user, m[1], m[2], m[3]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/members/${ID}/(role|remove)$`)))) return postMemberAction(request, env, user, m[1], m[2], m[3], form);
   return null;
+}
+
+// ---------- adding recipes from a phone ----------
+// The installed app (Android) and an iPhone Shortcut both open /family/share?url=…
+// We find the link, pick the family (or ask which), and show the Add page with the link filled in.
+// Nothing is saved until the person taps "Add recipe" (a normal same-origin POST).
+
+export const sharedLink = (url) => {
+  const all = ['url', 'text', 'title'].map((k) => url.searchParams.get(k) || '').join(' ');
+  const found = all.match(/https?:\/\/[^\s"'<>]+/);
+  return found && found[0].length <= 2000 ? found[0].replace(/[).,;!]+$/, '') : '';
+};
+
+async function sharePage(request, env, user, url) {
+  const link = sharedLink(url);
+  const enc = link ? `?url=${encodeURIComponent(link)}` : '';
+  if (!user) {
+    const next = link ? `/family/share${enc}` : '/family';
+    return new Response(null, { status: 303, headers: { Location: `/signin?next=${encodeURIComponent(next)}`, 'Cache-Control': 'no-store' } });
+  }
+  const groups = (await groupsFor(env, user.id));
+  if (!groups.length) return back('/family');
+  if (groups.length === 1) return back(`/family/g/${groups[0].id}/add${enc ? `${enc}&shared=1` : '?shared=1'}`);
+  return page(env, {
+    title: 'Which family?', user,
+    head: raw('<link rel="stylesheet" href="/family.css" />'),
+    body: html`<div class="wrap pagehead">
+      <h1>Add it to which family?</h1>
+      ${link ? html`<p class="sub">You shared <span class="sharedlink">${link}</span></p>` : html`<p class="sub">We couldn't find a link in what you shared. Pick a family and paste it in.</p>`}
+      <ul class="rows pickfam">${groups.map((g) => html`<li><a class="btn btn-ghost" href="/family/g/${g.id}/add${enc ? `${enc}&shared=1` : '?shared=1'}">${bookTitle(g.name)}</a></li>`)}</ul>
+    </div>`,
+  });
+}
+
+async function phonePage(request, env, user, groupId) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  if (isChild(me)) return back(`/family/g/${groupId}`);
+  const shortcutUrl = `${env.APP_URL}/family/share?url=`;
+  return famPage(env, user, me, {
+    title: 'Add recipes from your phone',
+    active: 'phone',
+    head: raw('<script src="/copy.js" defer></script>'),
+    body: html`<div class="wrap pagehead phonehelp">
+      <h1>Add recipes from your phone</h1>
+      <p class="sub">Set this up once. Then any recipe you find online is two taps from the family book.</p>
+
+      <section class="panel" aria-labelledby="android-h">
+        <h2 id="android-h">Android</h2>
+        <ol>
+          <li>Open <b>${env.APP_URL.replace('https://', '')}</b> in Chrome and sign in.</li>
+          <li>Tap the <b>⋮</b> menu, then <b>Add to Home screen</b> (or <b>Install app</b>), then <b>Install</b>.</li>
+          <li>Next time you're on a recipe, tap <b>Share</b> and pick <b>Roots &amp; Pantry</b>.</li>
+          <li>Check the link, then tap <b>Add recipe</b>.</li>
+        </ol>
+      </section>
+
+      <section class="panel" aria-labelledby="iphone-h">
+        <h2 id="iphone-h">iPhone</h2>
+        <p>iPhones don't let websites appear in the Share menu, so you make a Shortcut instead. Sign in once in <b>Safari</b> first.</p>
+        <ol>
+          <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Add to Roots &amp; Pantry</b>.</li>
+          <li>Tap the <b>ⓘ</b> button and turn on <b>Show in Share Sheet</b>. Set it to receive <b>URLs</b> and <b>Safari web pages</b>.</li>
+          <li>Add the action <b>Get URLs from Input</b>.</li>
+          <li>Add <b>Get Item from List</b> and set it to <b>First Item</b>.</li>
+          <li>Add <b>URL Encode</b>.</li>
+          <li>Add <b>Text</b>, paste in the address below, and put the <b>URL Encoded Text</b> variable straight after it.</li>
+          <li>Add <b>Open URLs</b>, then tap <b>Done</b>.</li>
+          <li>Next time you're on a recipe, tap <b>Share</b>, then <b>Add to Roots &amp; Pantry</b>, and tap <b>Add recipe</b>.</li>
+        </ol>
+        <div class="field">
+          <label for="shortcut-url">Address for the Shortcut</label>
+          <input id="shortcut-url" type="text" readonly value="${shortcutUrl}" />
+        </div>
+        <p><button type="button" class="btn btn-ghost" data-copy="shortcut-url">Copy the address</button> <span class="note" data-copied hidden role="status">Copied</span></p>
+      </section>
+
+      <section class="panel" aria-labelledby="pc-h">
+        <h2 id="pc-h">On a computer</h2>
+        <p>Copy the recipe's web address, then go to <a href="/family/g/${groupId}/add">Add a recipe</a> and paste it in.</p>
+      </section>
+    </div>`,
+  });
 }

@@ -81,6 +81,8 @@ export async function getAdd(request, env, user, groupId, url, { values = {}, er
   const base = `/family/g/${groupId}`;
   const err = (f) => errors.find((e) => e.field === f)?.msg;
   const typeMode = url?.searchParams.get('mode') === 'type' || values.mode === 'type';
+  const shared = url?.searchParams.get('shared') === '1';
+  if (url && !values.url && /^https?:\/\//i.test(url.searchParams.get('url') || '')) values = { ...values, url: url.searchParams.get('url').slice(0, 2000) };
   return famPage(env, user, me, {
     title: 'Add a recipe',
     active: 'add',
@@ -94,7 +96,8 @@ export async function getAdd(request, env, user, groupId, url, { values = {}, er
           <a href="${base}/add?mode=type" ${typeMode ? raw('aria-current="page"') : ''}>✏️ Type it in</a>
         </nav>
         ${typeMode ? typeForm(env, base, me, values, errors) : html`
-        <p class="hint">We'll save the ingredients, method and photo, and credit the site it came from.</p>
+        <p class="hint">We'll save the ingredients, method and photo, and credit the site it came from.${isChild(me) ? '' : html` <a href="${base}/phone">Add recipes straight from your phone</a>.`}</p>
+        ${shared ? html`<div class="flash" role="status">${values.url ? 'Link added from your phone. Check it, then tap Add recipe.' : "We couldn't find a link in what you shared. Paste it in below."}</div>` : ''}
         ${dupe ? html`<div class="flash" role="status">You've already saved that one: <a href="${base}/r/${dupe.id}">${dupe.title}</a>.</div>` : ''}
         ${errorList(errors)}
         <form method="post" action="${base}/add" novalidate>

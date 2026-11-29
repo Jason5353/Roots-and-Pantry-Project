@@ -98,7 +98,9 @@ function codeForm(env, { email, errors = [], next = '/producer' }) {
   });
 }
 
-const safeNext = (n) => (typeof n === 'string' && /^\/[a-z0-9/_-]*$/i.test(n) && !n.startsWith('//') ? n : '/producer');
+// A local path, plus a query string only for the phone share page (/family/share?url=…).
+const safeNext = (n) => (typeof n === 'string' && !n.startsWith('//')
+  && (/^\/[a-z0-9/_-]*$/i.test(n) || /^\/family\/share\?url=[A-Za-z0-9%._~!*()'-]{1,2100}$/.test(n)) ? n : '/producer');
 
 export async function getSignin(request, env, url) {
   return signinForm(env, { next: safeNext(url.searchParams.get('next')) });
