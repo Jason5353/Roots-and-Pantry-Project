@@ -461,3 +461,15 @@ body.fam.fc-orange { --pepper: #A6510D; --pepper-dark: #7F3D09 }
 body.fam.fc-navy { --pepper: #1E2A4A; --pepper-dark: #121A30 }
 .pactbody input[type=file], .uploadbox input[type=file] { max-width: 100%; min-width: 0 }
 details.pact > summary.btn { gap: 6px }
+
+/* Local deals strip on the family home page */
+.homedeals { padding-top: 8px }
+.hdhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px }
+.hdhead h2 { margin: 0 }
+.hdlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px }
+.hdlist a { display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 16px 18px; border: 2px solid var(--ink); border-radius: 18px; background: var(--basil-soft); text-decoration: none; box-shadow: 4px 4px 0 var(--yolk) }
+.hdlist a:hover { background: #dcefe4 }
+.hdlist .offer { font: 800 1.35rem/1.15 var(--display); color: #165C39 }
+.hdlist .hdwhat { font-weight: 600 }
+.hdlist .hdwho { font-size: .95rem; color: var(--ink-soft) }
+.hdlist .offer { border: 0; background: none; padding: 0; margin: 0; box-shadow: none; border-radius: 0 }

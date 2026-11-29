@@ -7,6 +7,7 @@ import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
 import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
 import { colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
+import { homeDeals, postDealStat, goToShop } from './localdeals.js';
 import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
 import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
@@ -425,7 +426,7 @@ const blankSnap = ([icon, caption, cls]) => html`<figure class="snap ${cls}"><di
 export async function familyHomePage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const [members, all, photos] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId, user.id), homePhotos(env, groupId)]);
+  const [members, all, photos, dealsStrip] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId, user.id), homePhotos(env, groupId), homeDeals(env, groupId, me)]);
   const base = `/family/g/${groupId}`;
   // Up to 4 of the family's own photos, in a different order each visit; placeholders until they add some.
   const shown = photos.map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(([, p]) => p);
@@ -469,6 +470,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
           <div class="collage" aria-hidden="true">${shown.length ? shown.map((p, i) => photoSnap(p, `c${i + 1}`)) : PLACEHOLDER_SNAPS.map(blankSnap)}</div>
         </div>
       </section>
+      ${dealsStrip}
       ${count === 0 ? html`<section class="block">
         <div class="wrap empty">
           ${shown.length ? photoSnap(shown[0], 'tilt-l') : blankSnap(['🍳', 'Your first recipe', 'tilt-l'])}
@@ -821,6 +823,8 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   if ((m = path.match(new RegExp(`^/family/g/${ID}/phone$`))) && method === 'GET') return phonePage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return dealsPage(request, env, user, m[1], url);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/go$`))) && method === 'GET') return goToShop(env, user, m[1], m[2]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/stat$`))) && method === 'POST') return postDealStat(env, user, m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/till$`))) && method === 'GET') return tillPage(request, env, user, m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/list$`))) && method === 'GET') return listPage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/list/(add|clear-done|empty)$`))) && method === 'POST') {

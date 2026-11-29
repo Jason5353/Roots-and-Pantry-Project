@@ -1,4 +1,5 @@
 // Producer dashboard: listing, deals, public listing page, promote kit, expiry reminders.
+import { statsPanel } from './stats.js';
 import qrcode from 'qrcode-generator';
 import { html, raw, now, randomId, clean, validUrl, normPostcode } from './util.js';
 import { page, errorList, field, select, securityHeaders } from './layout.js';
@@ -96,6 +97,8 @@ export async function dashboard(request, env, user, url) {
           </li>`;
         })}</ul>` : html`<p>No deals yet. Add one: at least ${MIN_PERCENT}% off or a free item, running for at least ${MIN_DAYS} days.</p>`}
       </section>
+
+      ${deals.length ? await statsPanel(env, p.id, deals) : ''}
 
       ${offersPanel(offers, p.status, today)}
 

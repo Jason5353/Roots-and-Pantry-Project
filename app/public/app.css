@@ -239,3 +239,15 @@ nav.tabs a:hover { text-decoration: underline }
 nav.tabs a[aria-current="page"] { border-bottom-color: var(--basil) }
 .done-row { margin: 0 0 20px }
 .panel p.tag { margin: 0 }
+
+/* Producer dashboard: how families used your deals */
+.statgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 8px 0 18px }
+.stat { background: var(--basil-soft); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column }
+.stat .n { font: 800 2rem/1 var(--display) }
+.stat .l { font-weight: 700; margin-top: 6px }
+.stat .t { font-size: .9rem; color: var(--ink-soft) }
+.tablewrap { overflow-x: auto }
+table.stats { border-collapse: collapse; width: 100%; font-size: .95rem }
+table.stats th, table.stats td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top }
+table.stats thead th { font-size: .85rem }
+table.stats .muted { color: var(--ink-soft) }

@@ -4,6 +4,7 @@
 import { html, raw } from './util.js';
 import { famPage, membership } from './family.js';
 import { todayUK, offerText, howText } from './producer.js';
+import { countEvent } from './stats.js';
 import { milesBetween, deliversTo, RADII, parseNear } from './directory.js';
 import { isChild, isUnder13 } from './children.js';
 
@@ -86,13 +87,13 @@ function dealCard(gid, d, uses = []) {
     <p class="offer">${offerText(d)}</p>
     <p class="dealwhat">${d.title}</p>
     <p class="dealmeta">${howText[d.how]} · until ${ends(d.ends_on)}${d.alcohol ? ' · 18+ only' : ''}</p>
-    ${d.redemption === 'code' && d.code ? html`<details class="codebox">
+    ${d.redemption === 'code' && d.code ? html`<details class="codebox" data-stat="/family/g/${gid}/deals/${d.id}/stat">
       <summary class="btn btn-ghost btn-sm">Show the code</summary>
       <p class="code">${d.code}</p>
       ${d.how !== 'online' ? html`<a class="btn btn-ghost btn-sm" href="/family/g/${gid}/deals/${d.id}/till">Show at the till</a>` : ''}
     </details>` : html`<p class="mention">Just mention Roots &amp; Pantry when you buy.</p>`}
     <div class="dealbtns">
-      ${d.online_url && d.how !== 'in_person' ? html`<a class="btn btn-green btn-sm" href="${d.online_url}" rel="noopener noreferrer" target="_blank">Shop now<span class="sr-only"> at ${p.business_name} (opens in a new tab)</span></a>` : ''}
+      ${d.online_url && d.how !== 'in_person' ? html`<a class="btn btn-green btn-sm" href="/family/g/${gid}/deals/${d.id}/go" rel="noopener noreferrer" target="_blank">Shop now<span class="sr-only"> at ${p.business_name} (opens in a new tab)</span></a>` : ''}
       <a class="btn btn-ghost btn-sm" href="/p/${p.slug}">About ${p.business_name}</a>
     </div>
     ${d.small_print ? html`<p class="smallprint">${d.small_print}</p>` : ''}
@@ -116,6 +117,7 @@ export async function dealsPage(request, env, user, groupId, url) {
     const recipes = await env.DB.prepare('SELECT title, ingredients FROM recipes WHERE group_id = ?').bind(groupId).all().then((r) => r.results);
     const usesFor = (d) => recipes.filter((r) => { try { return JSON.parse(r.ingredients).some((i) => matchDeal(i, [d])); } catch { return false; } }).map((r) => r.title);
     const place = area.town ? `${area.area_district} (${area.town})` : area.area_district;
+    await countEvent(env, groupId, deals, 'seen');
     body = html`<p class="sub">Exclusive codes from independent producers within ${area.area_miles} miles of ${place}, and those that deliver to you.${admin ? html` <a href="${base}/people#area-h">Change your area</a>.` : ''}</p>
       ${deals.length ? html`<div class="deals">${deals.map((d) => dealCard(groupId, d, usesFor(d)))}</div>` : html`<div class="callout"><p>No local deals near you yet. We're signing up producers county by county, starting in Shropshire. <a href="/producers?near=${area.area_district}">See producers near you</a>, or <a href="/contact">nominate one</a>.</p></div>`}
       ${offers.length ? html`<h2 class="offersh">Offers and specials</h2>
@@ -144,6 +146,7 @@ export async function tillPage(request, env, user, groupId, dealId) {
   const { deals } = await dealsForFamily(env, groupId, null, me);
   const d = deals.find((x) => x.id === dealId);
   if (!d || !d.code) return null;
+  await countEvent(env, groupId, [d], 'till');
   return famPage(env, user, me, {
     title: `Code for ${d.p.business_name}`,
     active: 'deals',
@@ -200,4 +203,48 @@ export async function saveArea(env, groupId, form) {
   await env.DB.prepare('UPDATE family_groups SET area_district = ?, area_miles = ?, no_alcohol = ?, updated_at = ? WHERE id = ?')
     .bind(district, RADII.includes(miles) ? miles : 15, noAlcohol, Math.floor(Date.now() / 1000), groupId).run();
   return null;
+}
+
+// "Show the code" opened (sent by family-fav.js), counted for the producer's totals.
+export async function postDealStat(env, user, groupId, dealId) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const { deals } = await dealsForFamily(env, groupId, null, me);
+  const d = deals.find((x) => x.id === dealId);
+  if (d) await countEvent(env, groupId, [d], 'code');
+  return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+}
+
+// "Shop now": count the visit, then go to the producer's own shop.
+export async function goToShop(env, user, groupId, dealId) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const { deals } = await dealsForFamily(env, groupId, null, me);
+  const d = deals.find((x) => x.id === dealId);
+  if (!d?.online_url || !/^https?:\/\//i.test(d.online_url)) return null;
+  await countEvent(env, groupId, [d], 'shop');
+  return new Response(null, { status: 303, headers: { Location: d.online_url, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+}
+
+// A short row of local deals for the family home page (not for under 13s).
+export async function homeDeals(env, groupId, me) {
+  if (isUnder13(me)) return '';
+  const base = `/family/g/${groupId}`;
+  const { area, deals } = await dealsForFamily(env, groupId, null, me);
+  if (!area?.area_district || area.lat === null) {
+    return me.role === 'admin' ? html`<section class="block homedeals"><div class="wrap"><div class="callout"><p><b>Local deals:</b> <a href="${base}/people#area-h">set your area</a> to see exclusive deals from producers near you.</p></div></div></section>` : '';
+  }
+  if (!deals.length) return '';
+  const shown = deals.slice(0, 3);
+  await countEvent(env, groupId, shown, 'seen');
+  return html`<section class="block homedeals" aria-labelledby="hd-h">
+    <div class="wrap">
+      <div class="hdhead"><h2 id="hd-h">Local deals near you</h2><a class="btn btn-ghost btn-sm" href="${base}/deals">See all ${deals.length} deal${deals.length === 1 ? '' : 's'}</a></div>
+      <ul class="hdlist">${shown.map((d) => html`<li><a href="${base}/deals#d-${d.id}">
+        <span class="offer">${offerText(d)}</span>
+        <span class="hdwhat">${d.title}</span>
+        <span class="hdwho">${d.p.business_name} · ${d.p.near ? distance(d.p.miles) : 'delivers to you'}</span>
+      </a></li>`)}</ul>
+    </div>
+  </section>`;
 }

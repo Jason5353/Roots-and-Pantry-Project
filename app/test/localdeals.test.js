@@ -129,3 +129,50 @@ describe('local deals for a family', () => {
     expect((await get(`/family/g/${gid}/deals`, stranger)).status).toBe(404);
   });
 });
+
+describe('home page deals and producer totals', () => {
+  it('shows a deals strip on the home page and counts each family once a day', async () => {
+    const { cookie, gid } = await startGroup('hs1@example.com', 'Stats', 'Jo');
+    expect(await (await get(`/family/g/${gid}`, cookie)).text()).toContain('set your area');
+    await post(`/family/g/${gid}/area`, { area: 'TF1', miles: '15' }, cookie);
+    const pid = await producer({ name: 'Wrekin Bakery', district: 'TF1' });
+    const did = await deal(pid, { title: 'Sourdough loaves', products: 'bread', how: 'both' });
+    let home = await (await get(`/family/g/${gid}`, cookie)).text();
+    expect(home).toContain('Local deals near you');
+    expect(home).toContain('Sourdough loaves');
+    await get(`/family/g/${gid}`, cookie);
+    const seen = () => env.DB.prepare("SELECT SUM(n) AS n FROM deal_stats WHERE deal_id = ? AND event = ?").bind(did, 'seen').first().then((r) => r.n);
+    expect(await seen()).toBe(1);
+    const other = await startGroup('hs2@example.com', 'Other', 'Al');
+    await post(`/family/g/${other.gid}/area`, { area: 'TF1', miles: '15' }, other.cookie);
+    await get(`/family/g/${other.gid}/deals`, other.cookie);
+    expect(await seen()).toBe(2);
+
+    expect((await post(`/family/g/${gid}/deals/${did}/stat`, { ev: 'code' }, cookie)).status).toBe(204);
+    await post(`/family/g/${gid}/deals/${did}/stat`, { ev: 'code' }, cookie);
+    const go = await get(`/family/g/${gid}/deals/${did}/go`, cookie);
+    expect(go.headers.get('Location')).toBe('https://shop.example/');
+    await get(`/family/g/${gid}/deals/${did}/till`, cookie);
+    const rows = (await env.DB.prepare('SELECT event, n FROM deal_stats WHERE deal_id = ?').bind(did).all()).results;
+    expect(Object.fromEntries(rows.map((r) => [r.event, r.n]))).toEqual({ seen: 2, code: 1, shop: 1, till: 1 });
+    // nothing about families is kept with the totals
+    expect(JSON.stringify(rows)).not.toContain(gid);
+    // outsiders can't use another family's links
+    expect((await get(`/family/g/${gid}/deals/${did}/go`, other.cookie)).status).toBe(404);
+  });
+
+  it('shows the producer their totals on the dashboard', async () => {
+    const email = `prodstats${Date.now()}@example.com`;
+    const pcookie = await signIn(email);
+    const uid = (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first()).id;
+    const pid = `prod-stats-${Date.now()}`;
+    await env.DB.prepare(`INSERT INTO producers (id, user_id, business_name, contact_name, phone, postcode, county, description, status, terms_version, terms_accepted_at, created_at, updated_at, slug, district, delivery_reach)
+      VALUES (?, ?, 'Stats Farm', 'Ann', '01952 000000', 'TF1 1AA', 'Shropshire', 'Food.', 'approved', '2026-11-v2', 1, 1, 1, ?, 'TF1', 'none')`).bind(pid, uid, `stats-farm-${Date.now()}`).run();
+    const did = await deal(pid, { title: 'Free-range eggs', products: 'eggs' });
+    await env.DB.prepare("INSERT INTO deal_stats (day, producer_id, deal_id, event, n) VALUES (?, ?, ?, 'seen', 7), (?, ?, ?, 'code', 3)").bind(today, pid, did, today, pid, did).run();
+    const dash = await (await get('/producer', pcookie)).text();
+    expect(dash).toContain('How families used your deals');
+    expect(dash).toContain('<span class="n">7</span>');
+    expect(dash).toContain('we never tell you who saw or used a deal');
+  });
+});

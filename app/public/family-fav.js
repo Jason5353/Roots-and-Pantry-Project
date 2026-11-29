@@ -44,3 +44,11 @@ document.addEventListener('submit', async (e) => {
     btn.disabled = false;
   }
 });
+
+// Local deals: count "Show the code" for the producer's totals (no details about the family are sent).
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.open || !d.dataset.stat || d.dataset.counted) return;
+  d.dataset.counted = '1';
+  fetch(d.dataset.stat, { method: 'POST', body: new URLSearchParams({ ev: 'code' }), credentials: 'same-origin', keepalive: true }).catch(() => {});
+}, true);
