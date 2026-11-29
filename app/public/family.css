@@ -301,3 +301,40 @@ h1.pageh1 { font-weight: 800; font-size: clamp(36px, 5vw, 56px); letter-spacing:
 .listtools details.delconfirm { margin-left: 0 }
 .listcard .who { order: 3; flex-basis: 100%; padding: 0 0 8px 36px; margin-top: -8px }
 .listcard li form[data-remove] { order: 2 }
+
+/* local deals (demo look) */
+.local { display: inline-flex; align-items: center; gap: 6px; font: 700 13px/1 var(--display); background: var(--yolk); color: var(--ink); border-radius: 999px; padding: 6px 10px; margin: 0 0 10px }
+.dealspage { max-width: 1100px }
+.deals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin: 10px 0 30px }
+.deal { background: #fff; border: 2px solid var(--ink); border-radius: 20px; padding: 18px; box-shadow: 5px 5px 0 var(--yolk); display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 90px }
+.deal p { margin: 0 }
+.deal h3 { margin: 0; font-size: 20px; line-height: 1.1 }
+.deal .where, .deal .dealmeta, .deal .uses, .deal .smallprint { font-size: 14px; color: var(--ink-soft) }
+.deal .offer { font: 700 32px/1 Caveat, "Segoe Print", cursive; color: var(--pepper-dark) }
+.deal .dealwhat { font-weight: 600 }
+.deal .codebox summary { list-style: none; display: inline-flex }
+.deal .codebox summary::-webkit-details-marker { display: none }
+.deal .code { font: 800 24px/1 var(--display); letter-spacing: .06em; color: #145234; border: 2px dashed var(--basil); border-radius: 12px; padding: 10px 14px; margin: 10px 0; display: inline-block; user-select: all }
+.deal .mention { font-weight: 600; color: #145234 }
+.dealbtns { display: flex; gap: 8px; flex-wrap: wrap }
+.dealtag { display: inline-flex; align-items: center; gap: 6px; font: 700 13px/1.25 var(--display); background: var(--basil-soft); color: #145234; border: 1.5px solid var(--basil); border-radius: 999px; padding: 6px 10px; text-decoration: none; max-width: 100%; min-height: 32px }
+.dealtag:hover { background: #fff }
+.ingredients li .dealtag { margin: 0 0 10px 36px }
+.dealnote { font-size: 14px; color: var(--ink-soft); margin: 14px 0 0 }
+.listcard .itemdeal { order: 4; flex-basis: 100%; padding: 0 0 10px 36px; margin-top: -6px }
+.listdeals { margin-top: 30px; border: 2px solid var(--basil); border-radius: 22px; padding: 18px 22px; background: #fff }
+.listdeals h2 { margin: 0 0 8px; font-size: 22px }
+.offersh { font-size: 28px; margin: 10px 0 4px }
+ul.offerlist { list-style: none; padding: 0; margin: 0 0 24px }
+ul.offerlist li { border-top: 1px solid var(--line); padding: 12px 0 }
+ul.offerlist p { margin: 0 0 4px }
+.till { padding-top: 30px; max-width: 560px }
+.tillcard { text-align: center; padding: 26px 20px }
+.tillname { font-size: 30px; margin: 0 }
+.tillsay { font-weight: 600; color: var(--ink-soft) }
+.bigcode { margin: 12px 0 4px; padding: 22px 10px; border: 3px dashed var(--basil); border-radius: 18px; font: 800 clamp(30px, 11vw, 46px)/1 var(--display); letter-spacing: .06em; color: #145234; overflow-wrap: anywhere }
+.tillwho { font-size: 15px; color: var(--ink-soft) }
+.tillback { margin-top: 18px; text-align: center }
+@media (max-width: 980px) { .deals { grid-template-columns: 1fr 1fr } }
+@media (max-width: 600px) { .deals { grid-template-columns: 1fr } }
+.deal .offer, .tillcard .offer { border: 0; background: none; padding: 0; box-shadow: none; min-height: 0 }

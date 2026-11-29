@@ -4,6 +4,8 @@ import { html, raw, now, randomId, clean } from './util.js';
 import { audit } from './services.js';
 import { famPage, membership } from './family.js';
 import { scaleLine } from '../public/scale.js';
+import { dealsForFamily, matchDeal, dealTag } from './localdeals.js';
+import { offerText } from './producer.js';
 
 export const MAX_ITEMS = 300;
 const json = (s) => { try { return JSON.parse(s); } catch { return []; } };
@@ -16,7 +18,16 @@ export const listCount = (env, groupId) => env.DB.prepare('SELECT COUNT(*) AS n 
 export async function listPage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const items = await env.DB.prepare('SELECT * FROM list_items WHERE group_id = ? ORDER BY created_at, rowid').bind(groupId).all().then((r) => r.results);
+  const [items, local] = await Promise.all([
+    env.DB.prepare('SELECT * FROM list_items WHERE group_id = ? ORDER BY created_at, rowid').bind(groupId).all().then((r) => r.results),
+    dealsForFamily(env, groupId),
+  ]);
+  const hits = new Map(); // producer deals that match things still to buy
+  for (const i of items) {
+    if (i.done) continue;
+    const d = matchDeal(i.text, local.deals);
+    if (d) { i.deal = d; if (!hits.has(d.id)) hits.set(d.id, { d, things: [] }); hits.get(d.id).things.push(i.text); }
+  }
   const base = `/family/g/${groupId}`;
   // Group by recipe; typed-in things go under "Extras".
   const groups = new Map();
@@ -36,6 +47,7 @@ export async function listPage(request, env, user, groupId, url) {
       <button type="submit" class="tick" aria-pressed="${i.done ? 'true' : 'false'}"><span class="box" aria-hidden="true"></span><span class="t">${i.text}</span></button>
     </form>
     ${i.done && i.done_by_name ? html`<span class="who">${i.done_by_name} got it</span>` : ''}
+    ${i.deal ? html`<span class="itemdeal">${dealTag(groupId, i.deal)}</span>` : ''}
     <form method="post" action="${base}/list/${i.id}/remove" data-fav data-remove>
       <button type="submit" class="rm"><span aria-hidden="true">✕</span><span class="sr-only">Remove ${i.text}</span></button>
     </form>
@@ -68,6 +80,13 @@ export async function listPage(request, env, user, groupId, url) {
         </details>
       </div>
       <p class="note">Ticks from others show when you reload the page.</p>` : ''}
+      ${hits.size ? html`<section class="listdeals" aria-labelledby="ld-h">
+        <h2 id="ld-h">Save on your list, buy local</h2>
+        <ul class="rows">${[...hits.values()].map(({ d, things }) => html`<li>
+          <p class="row-title"><b>${offerText(d)}</b> at <a href="${base}/deals#d-${d.id}">${d.p.business_name}</a></p>
+          <p class="row-meta">For: ${things.slice(0, 4).join(', ')}${things.length > 4 ? ` and ${things.length - 4} more` : ''}</p>
+        </li>`)}</ul>
+      </section>` : ''}
     </div>`,
   });
 }

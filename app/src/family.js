@@ -5,6 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
+import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
 import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
 
@@ -173,10 +174,10 @@ export async function postNewGroup(request, env, user, form) {
 
 // ---------- the group page ----------
 
-export async function peoplePage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200 } = {}) {
+export async function peoplePage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200, areaError = '' } = {}) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const [members, invites] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId)]);
+  const [members, invites, area] = await Promise.all([membersOf(env, groupId), pendingInvites(env, groupId), familyArea(env, groupId)]);
   const admin = me.role === 'admin';
   const admins = countAdmins(members);
   const err = (f) => errors.find((e) => e.field === f)?.msg;
@@ -189,6 +190,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     removed: 'They have been removed from the family group.',
     name: 'Your name has been saved.',
     renamed: 'The family name has been saved.',
+    area: 'Local deals settings saved.',
   }[url?.searchParams.get('done')];
   const full = members.length + invites.length >= MAX_PEOPLE_PER_GROUP;
   const title = bookTitle(me.name);
@@ -256,6 +258,8 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         </form>`}
       </section>
       <p class="done-row">${done}</p>
+
+      ${areaSettings(base, area || {}, values, areaError)}
 
       <section class="panel" aria-labelledby="settings-h">
         <h2 id="settings-h">Family settings</h2>
@@ -658,6 +662,16 @@ export async function postMyName(request, env, user, groupId, form) {
   return back(`/family/g/${groupId}/people`, 'name');
 }
 
+export async function postArea(request, env, user, groupId, form) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  if (me.role !== 'admin') return back(`/family/g/${groupId}/people`);
+  const error = await saveArea(env, groupId, form);
+  if (error) return peoplePage(request, env, user, groupId, { values: { area: String(form.get('area') || '').slice(0, 8), miles: form.get('miles') }, areaError: error, status: 400 });
+  await audit(env, user.id, 'family.area', groupId);
+  return back(`/family/g/${groupId}/people`, 'area');
+}
+
 export async function postRename(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
@@ -724,7 +738,8 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
   if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
-  if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], 'deals');
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return dealsPage(request, env, user, m[1], url);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/till$`))) && method === 'GET') return tillPage(request, env, user, m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/list$`))) && method === 'GET') return listPage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/list/(add|clear-done|empty)$`))) && method === 'POST') {
     return m[2] === 'add' ? postAddItem(request, env, user, m[1], form) : postClear(request, env, user, m[1], m[2] === 'empty' ? 'empty' : 'done');
@@ -742,8 +757,9 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     return null;
   }
   if (method !== 'POST') return null;
-  if ((m = path.match(new RegExp(`^/family/g/${ID}/(invite|me|rename|leave|delete)$`)))) {
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/(invite|me|rename|leave|delete|area)$`)))) {
     const [, gid, act] = m;
+    if (act === 'area') return postArea(request, env, user, gid, form);
     if (act === 'invite') return postInvite(request, env, user, gid, form);
     if (act === 'me') return postMyName(request, env, user, gid, form);
     if (act === 'rename') return postRename(request, env, user, gid, form);

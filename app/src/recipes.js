@@ -7,6 +7,7 @@ import { rateLimit, audit } from './services.js';
 import { famPage, membership, avatar } from './family.js';
 import { extractRecipe, pickCategory, pickTags, normaliseUrl } from './importer/parse.js';
 import { buildManualRecipe, UNITS, splitIngredient } from './importer/manual.js';
+import { dealsForFamily, matchDeal, dealTag } from './localdeals.js';
 
 export const CATEGORIES = ['Dinners', 'Sunday roast & sides', 'Light bites & lunch', 'Breakfast & brunch', 'Baking & bread', 'Desserts & treats', 'Drinks'];
 export const MAX_RECIPES_PER_GROUP = 250; // fair use, stated in the FAQ
@@ -520,7 +521,10 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
   const r = await getRecipe(env, groupId, recipeId);
   if (!r) return null;
   const base = `/family/g/${groupId}`;
-  const fav = await env.DB.prepare('SELECT 1 FROM favourites WHERE user_id = ? AND recipe_id = ?').bind(user.id, recipeId).first();
+  const [fav, local] = await Promise.all([
+    env.DB.prepare('SELECT 1 FROM favourites WHERE user_id = ? AND recipe_id = ?').bind(user.id, recipeId).first(),
+    dealsForFamily(env, groupId),
+  ]);
   const ingredients = json(r.ingredients), steps = json(r.steps), tags = json(r.tags);
   const isHead = (s) => typeof s === 'string' && s.startsWith('# ');
   const canDelete = canChange(me, user, r);
@@ -576,7 +580,11 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
             <p class="scalenote" id="scalenote" hidden>Amounts changed from the original ${r.serves}. <button type="button" class="linkbtn" id="scalereset">Back to ${r.serves}</button></p>` : ''}
             <ul>${ingredients.map((i, n) => isHead(i)
               ? html`<li class="head">${i.slice(2)}</li>`
-              : html`<li><label><input type="checkbox" id="ing-${n}" /><span data-ing>${i}</span></label></li>`)}</ul>
+              : html`<li><label><input type="checkbox" id="ing-${n}" /><span data-ing>${i}</span></label>${(() => { const d = matchDeal(i, local.deals); return d ? dealTag(groupId, d) : ''; })()}</li>`)}</ul>
+            ${(() => {
+              const n = new Set(ingredients.map((i) => matchDeal(i, local.deals)?.p.id).filter(Boolean)).size;
+              return n ? html`<p class="dealnote">🏷️ ${n} local ${n === 1 ? 'producer has a deal' : 'producers have deals'} on this recipe. <a href="${base}/deals">See local deals</a></p>` : '';
+            })()}
           </section>
         </div>
         <div class="method">
