@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { brandedEmail, COMPANY, HOW_IT_WORKS } from '../src/emailtext.js';
+import { brandedEmail, COMPANY, HOW_IT_WORKS, SITE_URL } from '../src/emailtext.js';
 
 describe('brandedEmail', () => {
   it('wraps the body with the cream footer, how-it-works link and company line', () => {
@@ -9,6 +9,8 @@ describe('brandedEmail', () => {
     expect(h).toContain('/email/sprig.png');
     expect(h).toContain('Family recipes, local food');
     expect(h).toContain(HOW_IT_WORKS);
+    expect(h).toContain(`href="${SITE_URL}"`);
+    expect(h).toContain('>rootsandpantry.co.uk</a>');
     expect(h).toContain(COMPANY.replace('&', '&amp;'));
   });
 });

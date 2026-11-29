@@ -11,6 +11,7 @@ export function emailHtml(text) {
 }
 
 
+export const SITE_URL = 'https://rootsandpantry.co.uk/';
 export const HOW_IT_WORKS = 'https://rootsandpantry.co.uk/how-it-works/';
 export const esc = escHtml;
 
@@ -25,11 +26,11 @@ export function brandedEmail(origin, bodyHtml) {
 <tr><td style="padding:26px 28px 10px;${font};font-size:15px;line-height:1.6;color:#1E2A4A">${bodyHtml}</td></tr>
 <tr><td style="background:#FDF3D0;padding:0 22px;height:100px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-    <td width="56" style="padding:22px 14px 22px 0;vertical-align:middle"><img src="${origin}/email/mark.png" width="56" height="56" alt="R&amp;P" style="display:block;border-radius:10px;background:#1F7A4D;color:#ffffff;${font};font-size:14px;font-weight:bold"></td>
+    <td width="56" style="padding:22px 14px 22px 0;vertical-align:middle"><a href="${SITE_URL}" style="text-decoration:none"><img src="${origin}/email/mark.png" width="56" height="56" alt="R&amp;P" style="display:block;border-radius:10px;background:#1F7A4D;color:#ffffff;${font};font-size:14px;font-weight:bold"></a></td>
     <td style="vertical-align:middle;${font};color:#1E2A4A">
-      <div style="font-size:20px;font-weight:900;line-height:1.2">Roots <span style="color:#C0281A">&amp;</span> Pantry</div>
+      <div style="font-size:20px;font-weight:900;line-height:1.2"><a href="${SITE_URL}" style="color:#1E2A4A;text-decoration:none">Roots <span style="color:#C0281A">&amp;</span> Pantry</a></div>
       <div style="font-family:'Segoe Print','Bradley Hand','Comic Sans MS',cursive;font-size:15px;color:#1F7A4D;line-height:1.4">Family recipes, local food</div>
-      <div style="font-size:11px;color:#4A5268;line-height:1.5">Free family recipe app · <b style="color:#C0281A">exclusive deals</b> from local producers · <a href="${HOW_IT_WORKS}" style="color:#1E2A4A">How it works</a></div>
+      <div style="font-size:11px;color:#4A5268;line-height:1.5">Free family recipe app · <b style="color:#C0281A">exclusive deals</b> from local producers · <a href="${HOW_IT_WORKS}" style="color:#1E2A4A">How it works</a> · <a href="${SITE_URL}" style="color:#1E2A4A">rootsandpantry.co.uk</a></div>
     </td>
     <td width="70" align="right" style="vertical-align:top;padding-top:30px"><img src="${origin}/email/sprig.png" width="70" height="26" alt="" style="display:block"></td>
   </tr></table>
