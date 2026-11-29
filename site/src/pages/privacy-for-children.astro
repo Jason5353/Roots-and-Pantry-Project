@@ -1,0 +1,45 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { site } from '../data/site.js';
+---
+<Layout title="Privacy for children" description="How Roots & Pantry looks after children's information, in words for children.">
+  <div class="wrap pagehead">
+    <h1>Your information: the children's version</h1>
+    <p class="sub">For children with a Roots &amp; Pantry child account. Read it with a grown-up if you like.</p>
+  </div>
+  <div class="wrap prose">
+    <h2>What we know about you</h2>
+    <ul>
+      <li>Your name, or the name your family calls you.</li>
+      <li>How old you are, roughly: under 13, 13 to 15, or 16 or 17. Not your birthday.</li>
+      <li>The picture you tap to sign in.</li>
+      <li>Your PIN, but scrambled so that nobody, not even us, can read it.</li>
+      <li>The recipes and shopping list things you add, and the recipes you heart.</li>
+    </ul>
+
+    <h2>What we don't know</h2>
+    <ul>
+      <li>Your email address. You don't need one.</li>
+      <li>Your birthday, where you live, or what you look like.</li>
+    </ul>
+
+    <h2>Who can see your things</h2>
+    <ul>
+      <li>The people in your family can see the recipes you add.</li>
+      <li>Only you can see your hearts.</li>
+      <li>Nobody outside your family can see your family's recipe book.</li>
+    </ul>
+
+    <h2>Keeping you safe</h2>
+    <ul>
+      <li>Keep your PIN secret. Only share it with the grown-up who looks after your account.</li>
+      <li>If someone types the wrong PIN 5 times, your account locks for a little while.</li>
+      <li>If you're under 13, you won't see any deals or adverts.</li>
+      <li>Only add photos and recipes your grown-up says are OK.</li>
+    </ul>
+
+    <h2>If you're worried</h2>
+    <p>Talk to a grown-up you trust. They can change your PIN or your account, or tell us about a problem at <a href={`mailto:${site.email}`}>{site.email}</a>.</p>
+    <p>Grown-ups: the full details are in our <a href="/privacy-and-terms/#children">privacy notice</a>.</p>
+  </div>
+</Layout>

@@ -13,6 +13,7 @@ import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, 
 export const familyOpen = (env) => env.FAMILY_SIGNUP_OPEN === 'true';
 
 export const INVITE_DAYS = 14;
+export const FAMILY_TERMS_VERSION = '2026-11-v1'; // site/src/pages/family-terms.astro – change both together
 export const MAX_GROUPS_PER_PERSON = 5;
 export const MAX_PEOPLE_PER_GROUP = 30; // members + invites still waiting
 const INVITES_PER_GROUP_PER_DAY = 20;
@@ -145,7 +146,7 @@ export async function getNewGroup(request, env, user, { values = {}, errors = []
         ${field({ id: 'family_name', label: 'Family name', value: values.family_name, autocomplete: 'family-name', max: 60, hint: "Usually your surname, like Hartley. We'll call it Hartley Family Recipes. You can change it later.", error: err('family_name') })}
         ${field({ id: 'display_name', label: 'Your name', value: values.display_name, autocomplete: 'given-name', max: 30, hint: 'How your family will see you, like Dave or Nana Mags.', error: err('display_name') })}
         ${adultTick(values.adult, err('adult'))}
-        <p class="note">By starting a family group you agree to our <a href="${env.SITE_URL}/privacy-and-terms/">privacy notice and terms</a>.</p>
+        <p class="note">By starting a family group you agree to our <a href="${env.SITE_URL}/family-terms/">family terms</a>. Our <a href="${env.SITE_URL}/privacy-and-terms/#families">privacy notice</a> explains how we look after your family's information.</p>
         <button class="btn btn-green" type="submit">Start our recipe book</button>
       </form>
     </div>`,
@@ -169,7 +170,7 @@ export async function postNewGroup(request, env, user, form) {
   const t = now();
   await env.DB.batch([
     env.DB.prepare('INSERT INTO family_groups (id, name, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(id, values.family_name, user.id, t, t),
-    env.DB.prepare("INSERT INTO family_members (group_id, user_id, display_name, role, adult_confirmed_at, joined_at) VALUES (?, ?, ?, 'admin', ?, ?)").bind(id, user.id, values.display_name, t, t),
+    env.DB.prepare("INSERT INTO family_members (group_id, user_id, display_name, role, adult_confirmed_at, joined_at, terms_version) VALUES (?, ?, ?, 'admin', ?, ?, ?)").bind(id, user.id, values.display_name, t, t, FAMILY_TERMS_VERSION),
   ]);
   await audit(env, user.id, 'family.created', id);
   return back(`/family/g/${id}/people`, 'started');
@@ -610,7 +611,7 @@ export async function getAccept(request, env, user, inviteId, { values = null, e
       <form method="post" action="/family/invites/${inv.id}" novalidate>
         ${field({ id: 'display_name', label: 'Your name in this family', value: v.display_name, autocomplete: 'given-name', max: 30, hint: 'How your family will see you. Change it if you like.', error: err('display_name') })}
         ${adultTick(v.adult, err('adult'))}
-        <p class="note">By joining you agree to our <a href="${env.SITE_URL}/privacy-and-terms/">privacy notice and terms</a>.</p>
+        <p class="note">By joining you agree to our <a href="${env.SITE_URL}/family-terms/">family terms</a>. Our <a href="${env.SITE_URL}/privacy-and-terms/#families">privacy notice</a> explains how we look after your family's information.</p>
         <button class="btn btn-green" type="submit">Join the family</button>
       </form>
       <form method="post" action="/family/invites/${inv.id}/decline"><button class="btn btn-ghost btn-sm" type="submit">No thanks</button></form>
@@ -632,8 +633,8 @@ export async function postAccept(request, env, user, inviteId, form) {
   if (errors.length) return getAccept(request, env, user, inviteId, { values, errors });
   const t = now();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO family_members (group_id, user_id, display_name, role, adult_confirmed_at, joined_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-      .bind(inv.group_id, user.id, values.display_name, inv.role === 'admin' ? 'admin' : 'member', t, t),
+    env.DB.prepare('INSERT INTO family_members (group_id, user_id, display_name, role, adult_confirmed_at, joined_at, terms_version) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+      .bind(inv.group_id, user.id, values.display_name, inv.role === 'admin' ? 'admin' : 'member', t, t, FAMILY_TERMS_VERSION),
     env.DB.prepare('UPDATE family_invites SET accepted_at = ? WHERE id = ?').bind(t, inv.id),
   ]);
   await audit(env, user.id, 'family.joined', inv.group_id, { invite: inv.id });

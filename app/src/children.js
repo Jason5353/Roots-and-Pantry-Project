@@ -113,7 +113,8 @@ export async function childrenSection(request, env, user, me, groupId, { values 
         ${err('picture') ? html`<p class="error" id="picture">${err('picture')}</p>` : ''}
         ${pictureChoice('picture', values.picture, 'newpic')}
         ${field({ id: 'kid_pin', label: 'A 4-digit PIN', inputmode: 'numeric', max: 4, autocomplete: 'off', hint: 'Easy for them to remember, hard for others to guess. Not 1234 or 0000.', error: err('kid_pin') })}
-        <div class="check"><input type="checkbox" id="kid_ok" name="kid_ok" value="yes" ${values.kid_ok ? raw('checked') : ''} /><label for="kid_ok">I'm their parent or carer, and I'm happy for them to use our family recipe book.</label></div>
+        <div class="check"><input type="checkbox" id="kid_ok" name="kid_ok" value="yes" ${values.kid_ok ? raw('checked') : ''} /><label for="kid_ok">I'm their parent or carer (or have their permission), and I agree to the children section of the <a href="${env.SITE_URL}/family-terms/#children">family terms</a>.</label></div>
+        <p class="note">There's a <a href="${env.SITE_URL}/privacy-for-children/">children's version of our privacy notice</a> you can read with them.</p>
         ${err('kid_ok') ? html`<p class="error" id="kid_ok-err">${err('kid_ok')}</p>` : ''}
         <button class="btn btn-green" type="submit">Add child</button>
       </form>
@@ -231,7 +232,7 @@ export async function kidsPicker(request, env, user, key) {
     <h1>Who's cooking?</h1>
     ${children.length ? html`<ul class="kidpick">${children.map((c) => html`<li><a href="/kids/${key}/${c.user_id}"><span class="big" aria-hidden="true">${pictureOf(c.picture)}</span>${c.display_name}</a></li>`)}</ul>`
       : html`<p>No child accounts yet. A grown-up can add them on the Family page.</p>`}
-    <p class="note">Not a child? <a href="/signin">Sign in with your email</a>.</p>`);
+    <p class="note">Not a child? <a href="/signin">Sign in with your email</a>. · <a href="${env.SITE_URL}/privacy-for-children/">How we look after your information</a></p>`);
 }
 
 export async function kidsPin(request, env, user, key, childId, { error = '', status = 200 } = {}) {
