@@ -86,8 +86,12 @@ const ICONS = [
   [/beer|ale|brew|cider|wine|gin|spirit|distill/, '🍺', 1], [/fish|smoke|seafood/, '🐟', 8], [/chocolate|sweet|fudge|truffle|confection/, '🍫', 7],
 ];
 const iconFor = (d) => {
-  const hay = `${d.products || ''} ${d.title || ''} ${d.p.business_name}`.toLowerCase();
-  const hit = ICONS.find(([re]) => re.test(hay));
+  // Business name first (Poppy's Cupcakes is a cake maker, whatever the deal is on), then the deal, then its product words.
+  let hit;
+  for (const text of [d.p.business_name, d.title, d.products]) {
+    hit = ICONS.find(([re]) => re.test(String(text || '').toLowerCase()));
+    if (hit) break;
+  }
   return hit ? [hit[1], hit[2]] : ['🧺', 6];
 };
 
