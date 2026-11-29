@@ -28,7 +28,7 @@ Full decisions: the claude.ai project doc "Public app – decisions and plan".
   - Backups (`app/src/backup.js`, guide `docs/backups.md`): hourly cron `30 * * * *` (`HOURLY_CRON`): the 08:30 UTC run does only the backup (`BACKUP_HOUR_UTC`), the other runs post to Facebook – kept apart because the free plan allows 50 D1 queries per invocation dumps users, producers, deals, offers, fb_posts, messages, audit_log, outreach, outreach_notes, outreach_consent_log as one-line-per-statement SQL (DELETEs then INSERTs, `defer_foreign_keys`), gzipped to R2 `rp-backups` / `rp-backups-test` (EU, binding `BACKUPS`) as `d1/YYYY-MM-DD.sql.gz`; copies older than 30 days deleted (privacy notice "Database backups" – change together). Failure emails hello@; admin overview shows the last backup (yellow if >36 h). D1 Time Travel (7 days free) covers recent whole-database restores.
   - DMARC for rootsandpantry.co.uk set to `p=quarantine` (16 Nov); reports go to hello@.
   - Secrets (dashboard only): `TURNSTILE_SECRET`, `BREVO_API_KEY`, `FB_PAGE_TOKEN` (live only), `CODE_PEPPER` (32+ characters; the Worker answers 503 "Misconfigured" without it). `DEV=true` (tests only) skips Turnstile and writes emails to `dev_outbox`; the Worker refuses to run with DEV on a rootsandpantry.co.uk host.
-  - `cd app && npm test` (vitest + @cloudflare/vitest-plugin, 154 tests). All POSTs need same-origin Origin/Sec-Fetch-Site (CSRF).
+  - `cd app && npm test` (vitest + @cloudflare/vitest-plugin, 156 tests; `validEmail` in util.js is the one email check for every form). All POSTs need same-origin Origin/Sec-Fetch-Site (CSRF).
 - Demo (separate repo `Jason5353/Roots-and-Pantry-demo`): https://roots-and-pantry-demo.pages.dev
 
 ## Hosting
