@@ -55,7 +55,7 @@ export async function listPage(request, env, user, groupId, url) {
   return famPage(env, user, me, {
     title: 'Shopping list',
     active: 'list',
-    body: html`<div class="wrap listpage">
+    body: html`<div class="herbs-2 herbs-page"><div class="wrap listpage">
       <h1 class="pageh1">Shopping list</h1>
       <p class="sub">Shared with the whole family. Whoever's at the shops can tick things off.${left ? ` ${left} to get.` : ''}</p>
       ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
@@ -87,7 +87,7 @@ export async function listPage(request, env, user, groupId, url) {
           <p class="row-meta">For: ${things.slice(0, 4).join(', ')}${things.length > 4 ? ` and ${things.length - 4} more` : ''}</p>
         </li>`)}</ul>
       </section>` : ''}
-    </div>`,
+    </div></div>`,
   });
 }
 

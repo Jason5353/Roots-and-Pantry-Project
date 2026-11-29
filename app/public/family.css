@@ -519,3 +519,4 @@ details.pact > summary.btn { gap: 6px }
 .strip.js-roll { animation: none; will-change: transform }
 .strip.js-roll .snap:not(.alt) { transform: rotate(-2.5deg) }
 .strip.js-roll .snap.alt { transform: rotate(2.5deg) translateY(20px) }
+.herbs-page { min-height: 70vh }

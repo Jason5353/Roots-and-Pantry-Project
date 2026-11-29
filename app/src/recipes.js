@@ -724,7 +724,7 @@ export async function favouritesPage(request, env, user, groupId) {
   return famPage(env, user, me, {
     title: 'Favourites',
     active: 'favs',
-    body: html`<section class="block"><div class="wrap">
+    body: html`<section class="block herbs-1 herbs-page"><div class="wrap">
       <h1 class="pageh1">Your favourites</h1>
       <p class="sub">${favs.length ? `${favs.length} ${favs.length === 1 ? 'recipe' : 'recipes'} you've hearted, newest first. Only you see your favourites.` : 'Only you see your favourites.'}</p>
       ${favs.length
