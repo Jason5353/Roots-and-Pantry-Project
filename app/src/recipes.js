@@ -9,7 +9,7 @@ import { extractRecipe, pickCategory, pickTags, normaliseUrl } from './importer/
 import { buildManualRecipe, UNITS, splitIngredient } from './importer/manual.js';
 import { dealsForFamily, matchDeal, dealTag } from './localdeals.js';
 import { isChild, isUnder13 } from './children.js';
-import { catsOf } from './familylook.js';
+import { catsOf, facesFor } from './familylook.js';
 
 export const CATEGORIES = ['Dinners', 'Sunday roast & sides', 'Light bites & lunch', 'Breakfast & brunch', 'Baking & bread', 'Desserts & treats', 'Drinks'];
 export const MAX_RECIPES_PER_GROUP = 250; // fair use, stated in the FAQ
@@ -53,7 +53,8 @@ export function heart(gid, r, back) {
   </form>`;
 }
 
-export function recipeCard(gid, r, back = `/family/g/${gid}`) {
+export function recipeCard(gid, r, back = `/family/g/${gid}`, face = () => ({})) {
+  const f = face(r.added_by, r.added_by_name);
   const t = r.total_mins || (r.prep_mins || 0) + (r.cook_mins || 0);
   return html`<div class="cardwrap" id="r-${r.id}">
     ${heart(gid, r, back)}
@@ -63,7 +64,7 @@ export function recipeCard(gid, r, back = `/family/g/${gid}`) {
         <span class="cat">${r.category}</span>
       </div>
       <h3>${r.title}</h3>
-      <div class="meta">${avatar(r.added_by_name)}${r.added_by_name}${t ? html`<span>${mins(t)}</span>` : ''}</div>
+      <div class="meta">${avatar(r.added_by_name, f.picture, f.photo)}${r.added_by_name}${t ? html`<span>${mins(t)}</span>` : ''}</div>
     </a>
   </div>`;
 }
@@ -566,7 +567,7 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
           <h1>${r.title}</h1>
           ${r.description ? html`<p class="desc">${r.description}</p>` : ''}
           <div class="addedby">
-            ${avatar(r.added_by_name)}
+            ${((f) => avatar(r.added_by_name, f.picture, f.photo))((await facesFor(env, groupId))(r.added_by, r.added_by_name))}
             <p>Added by <b>${r.added_by_name}</b> on ${fmtDate(r.created_at)}${r.note ? html`<span class="rnote">“${r.note}”</span>` : ''}</p>
           </div>
           ${facts.length ? html`<dl class="facts">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd ${k === 'Serves' && r.serves ? raw('id="servesfact"') : ''}>${v}</dd></div>`)}</dl>` : ''}
@@ -717,7 +718,8 @@ export async function postFav(request, env, user, groupId, recipeId, form) {
 export async function favouritesPage(request, env, user, groupId) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const favs = (await recipesFor(env, groupId, user.id)).filter((r) => r.fav_at).sort((a, b) => b.fav_at - a.fav_at);
+  const [all, face] = await Promise.all([recipesFor(env, groupId, user.id), facesFor(env, groupId)]);
+  const favs = all.filter((r) => r.fav_at).sort((a, b) => b.fav_at - a.fav_at);
   const base = `/family/g/${groupId}`;
   return famPage(env, user, me, {
     title: 'Favourites',
@@ -726,7 +728,7 @@ export async function favouritesPage(request, env, user, groupId) {
       <h1 class="pageh1">Your favourites</h1>
       <p class="sub">${favs.length ? `${favs.length} ${favs.length === 1 ? 'recipe' : 'recipes'} you've hearted, newest first. Only you see your favourites.` : 'Only you see your favourites.'}</p>
       ${favs.length
-        ? html`<div class="grid">${favs.map((r) => recipeCard(groupId, r, `${base}/favourites`))}</div>`
+        ? html`<div class="grid">${favs.map((r) => recipeCard(groupId, r, `${base}/favourites`, face))}</div>`
         : html`<div class="empty">
             <p>Nothing here yet. Tap the 🤍 on any recipe to keep your go-to dinners one tap away.</p>
             <a class="btn btn-red" href="${base}">Browse our recipes</a>

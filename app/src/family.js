@@ -6,7 +6,7 @@ import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
 import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
-import { colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
+import { facesFor, colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
 import { homeDeals, postDealStat, goToShop, goToOffer } from './localdeals.js';
 import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
@@ -427,6 +427,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
   const [members, all, photos, dealsStrip] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId, user.id), homePhotos(env, groupId), homeDeals(env, groupId, me)]);
+  const face = await facesFor(env, groupId);
   const base = `/family/g/${groupId}`;
   // Up to 4 of the family's own photos, in a different order each visit; placeholders until they add some.
   const shown = photos.map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(([, p]) => p);
@@ -481,14 +482,14 @@ export async function familyHomePage(request, env, user, groupId, url) {
       <nav class="filters" aria-label="Filter recipes">
         <div class="wrap">
           <div class="fgroup"><b>Show me</b>${chip('Everything', link({ c: '' }), !cat)}${cats.map((c) => chip(c, link({ c }), c === cat))}</div>
-          ${people.length > 1 ? html`<div class="fgroup people"><b>Added by</b>${people.map((n) => html`<a class="chip" href="${link({ by: by === n ? '' : n })}" ${n === by ? raw('aria-current="true"') : ''}>${avatar(n)}${n}</a>`)}</div>` : ''}
+          ${people.length > 1 ? html`<div class="fgroup people"><b>Added by</b>${people.map((n) => html`<a class="chip" href="${link({ by: by === n ? '' : n })}" ${n === by ? raw('aria-current="true"') : ''}>${((f) => avatar(n, f.picture, f.photo))(face(null, n))}${n}</a>`)}</div>` : ''}
         </div>
       </nav>
       ${filtering ? '' : html`<section class="block">
         <div class="wrap">
           <h2>Just added</h2>
           <p class="sub">The latest finds from the family, newest first.</p>
-          <div class="grid featured">${all.slice(0, 5).map((r) => recipeCard(groupId, r, base))}</div>
+          <div class="grid featured">${all.slice(0, 5).map((r) => recipeCard(groupId, r, base, face))}</div>
         </div>
       </section>`}
       <section class="block" id="all">
@@ -497,7 +498,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
           <p class="sub">${filtering
             ? html`${filtered.length} ${filtered.length === 1 ? 'recipe' : 'recipes'}${q ? html` matching “${q}”` : ''}. <a href="${base}#all">Show everything</a>`
             : 'Everything the family has saved, newest first.'}</p>
-          ${filtered.length ? html`<div class="grid">${filtered.map((r) => recipeCard(groupId, r, link({}).replace('#all', '')))}</div>` : html`<p class="noresults">Nothing matches that yet. Try another word, or <a href="${base}/add">add a recipe</a>.</p>`}
+          ${filtered.length ? html`<div class="grid">${filtered.map((r) => recipeCard(groupId, r, link({}).replace('#all', ''), face))}</div>` : html`<p class="noresults">Nothing matches that yet. Try another word, or <a href="${base}/add">add a recipe</a>.</p>`}
         </div>
       </section>`}
       ${dealsStrip}

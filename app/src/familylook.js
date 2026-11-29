@@ -211,3 +211,16 @@ export function bookPanel(base, groupId, me, photos, { nameForm }) {
     </form>` : html`<p>${COLOURS[current]}</p>`}
   </section>`;
 }
+
+// Photos (or a child's picture) for drawing people's round avatars on cards, chips and recipe pages.
+// Looked up by user id, falling back to the name for people who have since left.
+export async function facesFor(env, groupId) {
+  const rows = (await env.DB.prepare('SELECT user_id, display_name, picture, photo_key FROM family_members WHERE group_id = ?').bind(groupId).all()).results;
+  const byId = new Map(), byName = new Map();
+  for (const m of rows) {
+    const f = { picture: m.picture || null, photo: memberPhotoUrl(groupId, m) };
+    byId.set(m.user_id, f);
+    byName.set(m.display_name, f);
+  }
+  return (userId, name) => byId.get(userId) || byName.get(name) || {};
+}

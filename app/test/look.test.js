@@ -64,6 +64,12 @@ describe('making the family book their own', () => {
     const page = await (await get(`/family/g/${gid}/people`, cookie)).text();
     expect(page).toContain(`/family/g/${gid}/members/${me}/photo?v=`);
     expect((await get(`/family/g/${gid}/members/${me}/photo`, cookie)).status).toBe(200);
+    // the photo also shows beside recipes they added
+    await env.DB.prepare(`INSERT INTO recipes (id, group_id, title, category, tags, ingredients, steps, source_name, added_by, added_by_name, created_at, updated_at)
+      VALUES ('rcp-face-test-1', ?, 'Toast', 'Dinners', '[]', '["bread"]', '["toast it"]', 'Us', ?, 'Priya', 1, 1)`).bind(gid, me).run();
+    const homeP = await (await get(`/family/g/${gid}`, cookie)).text();
+    expect(homeP.split(`/family/g/${gid}/members/${me}/photo`).length).toBeGreaterThan(2);
+    expect(await (await get(`/family/g/${gid}/r/rcp-face-test-1`, cookie)).text()).toContain(`/family/g/${gid}/members/${me}/photo`);
     await post(`/family/g/${gid}/children`, { kid_name: 'Lily', age_band: 'under13', picture: 'fox', kid_pin: '2580', kid_ok: 'yes' }, cookie);
     const lily = (await env.DB.prepare("SELECT user_id FROM family_members WHERE group_id = ? AND display_name = 'Lily'").bind(gid).first()).user_id;
     const fd2 = new FormData(); fd2.append('photo', photo());
