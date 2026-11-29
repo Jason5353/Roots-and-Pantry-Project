@@ -457,7 +457,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
     active: 'home',
     body: html`
       ${flash ? html`<div class="wrap"><div class="flash" role="status">${flash}</div></div>` : ''}
-      <section class="hero">
+      <section class="hero herbs-hero">
         <div class="wrap">
           <div>
             <h1>Everything we love to cook, <span class="l2">all in one place.</span></h1>
@@ -471,7 +471,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
           <div class="collage" aria-hidden="true">${shown.length ? shown.map((p, i) => photoSnap(p, `c${i + 1}`)) : PLACEHOLDER_SNAPS.map(blankSnap)}</div>
         </div>
       </section>
-      ${count === 0 ? html`<section class="block">
+      ${count === 0 ? html`<section class="block herbs-1">
         <div class="wrap empty">
           ${shown.length ? photoSnap(shown[0], 'tilt-l') : blankSnap(['🍳', 'Your first recipe', 'tilt-l'])}
           <p>No recipes yet. Share the first one and it'll appear here.</p>
@@ -485,14 +485,14 @@ export async function familyHomePage(request, env, user, groupId, url) {
           ${people.length > 1 ? html`<div class="fgroup people"><b>Added by</b>${people.map((n) => html`<a class="chip" href="${link({ by: by === n ? '' : n })}" ${n === by ? raw('aria-current="true"') : ''}>${((f) => avatar(n, f.picture, f.photo))(face(null, n))}${n}</a>`)}</div>` : ''}
         </div>
       </nav>
-      ${filtering ? '' : html`<section class="block">
+      ${filtering ? '' : html`<section class="block herbs-1">
         <div class="wrap">
           <h2>Just added</h2>
           <p class="sub">The latest finds from the family, newest first.</p>
           <div class="grid featured">${all.slice(0, 5).map((r) => recipeCard(groupId, r, base, face))}</div>
         </div>
       </section>`}
-      <section class="block" id="all">
+      <section class="block herbs-2" id="all">
         <div class="wrap">
           <h2>${filtering ? (cat || (by ? `Added by ${by}` : 'Search results')) : 'All recipes'}</h2>
           <p class="sub">${filtering

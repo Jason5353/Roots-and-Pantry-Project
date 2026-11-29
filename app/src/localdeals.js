@@ -237,7 +237,7 @@ export async function homeDeals(env, groupId, me) {
   if (!deals.length) return '';
   const shown = deals.slice(0, 3);
   await countEvent(env, groupId, shown, 'seen');
-  return html`<section class="block homedeals" aria-labelledby="hd-h">
+  return html`<section class="block homedeals herbs-3" aria-labelledby="hd-h">
     <div class="wrap">
       <div class="hdhead"><h2 id="hd-h">Local deals near you</h2><a class="btn btn-ghost btn-sm" href="${base}/deals">See all ${deals.length} deal${deals.length === 1 ? '' : 's'}</a></div>
       <ul class="hdlist">${shown.map((d) => html`<li><a href="${base}/deals#d-${d.id}">

@@ -499,3 +499,19 @@ details.pact > summary.btn { gap: 6px }
 .lb-open .strip.rolling { animation-play-state: paused }
 @media (prefers-reduced-motion: reduce) { .lb-back, .lb-photo { transition: none } }
 .strip.rolling.paused { animation-play-state: paused } .rollpause { margin-top: 8px; position: relative; z-index: 1 }
+
+/* Herb sprigs (Jason, 29 Nov: option 2 from the design canvas): very faint green branches behind
+   the home page sections. Pre-rotated SVGs in /deco/ at 7% opacity, so text contrast is unchanged. */
+.herbs-hero { background: url(/deco/sprig-a.svg) no-repeat -220px 100% / 640px auto, url(/deco/sprig-c.svg) no-repeat 62% -190px / 520px auto }
+.herbs-1 { background: url(/deco/sprig-a.svg) no-repeat -200px -150px / 660px auto, url(/deco/sprig-b.svg) no-repeat calc(100% + 190px) calc(100% + 120px) / 640px auto, url(/deco/sprig-c.svg) no-repeat 48% 92% / 450px auto }
+.herbs-2 { background: url(/deco/sprig-c.svg) no-repeat calc(100% + 190px) -110px / 620px auto, url(/deco/sprig-a.svg) no-repeat -220px 82% / 640px auto, url(/deco/sprig-d.svg) no-repeat 40% 40% / 480px auto }
+.herbs-3 { background: url(/deco/sprig-b.svg) no-repeat calc(100% + 170px) -60px / 520px auto, url(/deco/sprig-a.svg) no-repeat -170px 30% / 450px auto }
+@media (max-width: 700px) {
+  .herbs-hero, .herbs-1, .herbs-2, .herbs-3 { background-size: 360px auto }
+}
+
+/* Photo strip: polaroids overlap slightly, like a scattered pile */
+.strip { gap: 0 }
+.strip .snap + .snap { margin-left: -36px }
+.strip .snap:nth-child(even) { transform: rotate(2.5deg) translateY(20px) }
+.strip.rolling .snap, .strip.rolling .snap + .snap { margin-left: 0; margin-right: -36px }
