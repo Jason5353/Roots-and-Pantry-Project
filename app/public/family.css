@@ -473,3 +473,29 @@ details.pact > summary.btn { gap: 6px }
 .hdlist .hdwhat { font-weight: 600 }
 .hdlist .hdwho { font-size: .95rem; color: var(--ink-soft) }
 .hdlist .offer { border: 0; background: none; padding: 0; margin: 0; box-shadow: none; border-radius: 0 }
+
+/* "More from our kitchen" photo strip (like the demo) */
+.strip-wrap { background: var(--yolk-soft); padding: 52px 0 58px; overflow: hidden; margin-top: 24px }
+.strip-wrap h2 { font-weight: 800; font-size: 40px; letter-spacing: -.025em; margin: 0 0 6px; line-height: 1.05 }
+.strip { display: flex; align-items: center; gap: 26px; overflow-x: auto; padding: 18px 6px 22px; scroll-snap-type: x mandatory; scrollbar-width: thin }
+.strip .snap { flex: 0 0 250px; scroll-snap-align: start; padding: 10px 10px 46px }
+.strip .snap img { aspect-ratio: 4/3; height: auto }
+.strip .snap:nth-child(odd) { transform: rotate(-2.5deg) }
+.strip .snap:nth-child(even) { transform: rotate(2deg) translateY(10px) }
+.strip.rolling { overflow: visible; width: max-content; gap: 0; padding: 18px 0 22px; margin-left: calc(50% - 50vw); scroll-snap-type: none;
+  animation: roll var(--roll-time, 60s) linear var(--roll-start, 0s) infinite }
+.strip.rolling .snap { margin-right: 26px }
+@keyframes roll { to { transform: translateX(-50%) } }
+@media (hover: hover) { .strip.rolling:hover { animation-play-state: paused } }
+@media (max-width: 700px) { .strip-wrap h2 { font-size: 32px } .strip .snap { flex-basis: 210px } }
+
+/* lightbox: click a photo to zoom it to the middle; any click puts it back */
+.snap:has(img), .rhead .big { cursor: zoom-in }
+.lb-back { position: fixed; inset: 0; background: rgba(20, 26, 45, .62); opacity: 0; transition: opacity .35s ease; z-index: 150; cursor: zoom-out }
+.lb-back.on { opacity: 1 }
+.lb-photo { position: fixed !important; z-index: 160; transform-origin: center center; transition: transform .45s cubic-bezier(.2, .8, .2, 1); cursor: zoom-out; will-change: transform; box-shadow: 0 24px 60px rgba(0, 0, 0, .35) }
+.lb-photo img { width: 100%; height: 100%; object-fit: cover; transform: none !important }
+.lb-photo.big { border-radius: 24px; overflow: hidden }
+.lb-open .strip.rolling { animation-play-state: paused }
+@media (prefers-reduced-motion: reduce) { .lb-back, .lb-photo { transition: none } }
+.strip.rolling.paused { animation-play-state: paused } .rollpause { margin-top: 8px; position: relative; z-index: 1 }

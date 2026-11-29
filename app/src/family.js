@@ -411,7 +411,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
   const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
     ${nav.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}${key === 'list' && toBuy ? html`<span class="count" aria-hidden="true">${toBuy}</span><span class="sr-only"> (${toBuy} to get)</span>` : ''}</a>`)}
   </nav>`;
-  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: `fam ${colourClass(me)}`.trim(), head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${child ? '' : raw('<link rel="manifest" href="/manifest.webmanifest" /><meta name="theme-color" content="#1F7A4D" /><script src="/family-app.js" defer></script>')}${head}`, header, footer, after: tabbar });
+  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: `fam ${colourClass(me)}`.trim(), head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script><script src="/family-lightbox.js" defer></script>')}${child ? '' : raw('<link rel="manifest" href="/manifest.webmanifest" /><meta name="theme-color" content="#1F7A4D" /><script src="/family-app.js" defer></script>')}${head}`, header, footer, after: tabbar });
 }
 
 const PLACEHOLDER_SNAPS = [
@@ -500,7 +500,15 @@ export async function familyHomePage(request, env, user, groupId, url) {
             : 'Everything the family has saved, newest first.'}</p>
           ${filtered.length ? html`<div class="grid">${filtered.map((r) => recipeCard(groupId, r, link({}).replace('#all', '')))}</div>` : html`<p class="noresults">Nothing matches that yet. Try another word, or <a href="${base}/add">add a recipe</a>.</p>`}
         </div>
-      </section>`}`,
+      </section>`}
+      ${!filtering && photos.length >= 3 ? html`<section class="strip-wrap" aria-labelledby="kitchen-h">
+        <div class="wrap">
+          <h2 id="kitchen-h">More from our kitchen</h2>
+          <p class="sub">Cooked, eaten, photographed.</p>
+          <div class="strip" data-roll>${photos.map((p) => [Math.random(), p]).sort((x, y) => x[0] - y[0]).map(([, p]) => html`<figure class="snap"><img src="${homePhotoUrl(groupId, p)}" alt="${p.caption || 'Family photo'}" loading="lazy" decoding="async" /><figcaption>${p.caption}</figcaption></figure>`)}</div>
+        </div>
+      </section>` : ''}`,
+    head: photos.length ? raw('<script src="/family-strip.js" defer></script>') : '',
   });
 }
 

@@ -41,13 +41,19 @@ describe('making the family book their own', () => {
     expect(rows.map((x) => x.caption).sort()).toEqual(['', 'Pizza night']);
     const home = await (await get(`/family/g/${gid}`, cookie)).text();
     expect(home).toContain(`/family/g/${gid}/photos/${rows[0].id}`);
+    expect(home).not.toContain('More from our kitchen');
+    const fd2 = new FormData(); fd2.append('photos', photo('Bbq.png'));
+    await postMultipart(`/family/g/${gid}/photos`, fd2, cookie);
+    const home3 = await (await get(`/family/g/${gid}`, cookie)).text();
+    expect(home3).toContain('More from our kitchen');
+    expect(home3).toContain('/family-strip.js');
     expect((await get(`/family/g/${gid}/photos/${rows[0].id}`, cookie)).status).toBe(200);
     const other = await startGroup('look1b@example.com');
     expect((await get(`/family/g/${gid}/photos/${rows[0].id}`, other.cookie)).status).toBe(404);
     await post(`/family/g/${gid}/photos/${rows[0].id}`, { caption: 'Pancake day' }, cookie);
     expect((await env.DB.prepare('SELECT caption FROM family_photos WHERE id = ?').bind(rows[0].id).first()).caption).toBe('Pancake day');
     await post(`/family/g/${gid}/photos/${rows[0].id}/remove`, {}, cookie);
-    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM family_photos WHERE group_id = ?').bind(gid).first()).n).toBe(1);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM family_photos WHERE group_id = ?').bind(gid).first()).n).toBe(2);
   });
 
   it('grown-ups set their own photo; a parent or admin can set a child\'s', async () => {
