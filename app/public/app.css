@@ -251,3 +251,4 @@ table.stats { border-collapse: collapse; width: 100%; font-size: .95rem }
 table.stats th, table.stats td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top }
 table.stats thead th { font-size: .85rem }
 table.stats .muted { color: var(--ink-soft) }
+.statsh { font-size: 1.1rem; margin: 22px 0 8px }

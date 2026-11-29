@@ -176,3 +176,31 @@ describe('home page deals and producer totals', () => {
     expect(dash).toContain('we never tell you who saw or used a deal');
   });
 });
+
+describe('offer totals for producers', () => {
+  it('counts offers seen and tapped, once a day per family, and shows them on the dashboard', async () => {
+    const email = `offerstats${Date.now()}@example.com`;
+    const pcookie = await signIn(email);
+    const uid = (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first()).id;
+    const pid = `prod-ostats-${Date.now()}`;
+    const slug = `offer-farm-${Date.now()}`;
+    await env.DB.prepare(`INSERT INTO producers (id, user_id, business_name, contact_name, phone, postcode, county, description, status, terms_version, terms_accepted_at, created_at, updated_at, slug, district, delivery_reach)
+      VALUES (?, ?, 'Offer Farm', 'Ann', '01952 000000', 'TF1 1AA', 'Shropshire', 'Food.', 'approved', '2026-11-v2', 1, 1, 1, ?, 'TF1', 'none')`).bind(pid, uid, slug).run();
+    const oid = `offer-test-${Date.now()}`;
+    await env.DB.prepare(`INSERT INTO offers (id, producer_id, kind, title, price, how, alcohol, starts_on, ends_on, status, created_at, updated_at)
+      VALUES (?, ?, 'multibuy', 'Three jars for £10', '£10', 'both', 0, ?, ?, 'active', 1, 1)`).bind(oid, pid, today, later).run();
+    const { cookie, gid } = await startGroup(`ofam${Date.now()}@example.com`, 'Offers', 'Kim');
+    await post(`/family/g/${gid}/area`, { area: 'TF1', miles: '15' }, cookie);
+    const page = await (await get(`/family/g/${gid}/deals`, cookie)).text();
+    expect(page).toContain(`/family/g/${gid}/offers/${oid}/go`);
+    await get(`/family/g/${gid}/deals`, cookie);
+    const go = await get(`/family/g/${gid}/offers/${oid}/go`, cookie);
+    expect(go.headers.get('Location')).toBe(`/p/${slug}#offer-${oid}`);
+    await get(`/family/g/${gid}/offers/${oid}/go`, cookie);
+    const rows = (await env.DB.prepare('SELECT event, n FROM deal_stats WHERE deal_id = ?').bind(oid).all()).results;
+    expect(Object.fromEntries(rows.map((r) => [r.event, r.n]))).toEqual({ seen: 1, open: 1 });
+    const dash = await (await get('/producer', pcookie)).text();
+    expect(dash).toContain('How families used your offers');
+    expect(dash).toContain('Tapped to read more');
+  });
+});

@@ -28,7 +28,7 @@ export const offersFor = listOffers;
 export const untilText = (o) => (o.kind === 'preorder' ? `Order by ${niceDate(o.ends_on)}` : `Until ${niceDate(o.ends_on)}`);
 
 // ---------- dashboard section ----------
-export function offersPanel(offers, producerStatus, today = todayUK()) {
+export function offersPanel(offers, producerStatus, today = todayUK(), stats = '') {
   return html`<section class="panel" aria-labelledby="offers-h">
     <div class="panelhead"><h2 id="offers-h">Your offers and specials</h2><a class="btn btn-ghost" href="/producer/offers/new">Add an offer</a></div>
     <p class="note">Your own offers, like multibuys, gift boxes and Christmas pre-orders. Anyone can use them, so they appear below your exclusive deals. They need to run for at least ${MIN_OFFER_DAYS} days.</p>
@@ -47,6 +47,7 @@ export function offersPanel(offers, producerStatus, today = todayUK()) {
         </div>
       </li>`;
     })}</ul>` : html`<p>No offers yet.</p>`}
+    ${stats}
   </section>`;
 }
 

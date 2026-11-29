@@ -1,5 +1,5 @@
 // Producer dashboard: listing, deals, public listing page, promote kit, expiry reminders.
-import { statsPanel } from './stats.js';
+import { statsPanel, offerStatsPanel } from './stats.js';
 import qrcode from 'qrcode-generator';
 import { html, raw, now, randomId, clean, validUrl, normPostcode } from './util.js';
 import { page, errorList, field, select, securityHeaders } from './layout.js';
@@ -100,7 +100,7 @@ export async function dashboard(request, env, user, url) {
 
       ${deals.length ? await statsPanel(env, p.id, deals) : ''}
 
-      ${offersPanel(offers, p.status, today)}
+      ${offersPanel(offers, p.status, today, offers.length ? await offerStatsPanel(env, p.id, offers) : '')}
 
       <div class="cards">
         <section class="panel">

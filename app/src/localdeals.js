@@ -117,14 +117,14 @@ export async function dealsPage(request, env, user, groupId, url) {
     const recipes = await env.DB.prepare('SELECT title, ingredients FROM recipes WHERE group_id = ?').bind(groupId).all().then((r) => r.results);
     const usesFor = (d) => recipes.filter((r) => { try { return JSON.parse(r.ingredients).some((i) => matchDeal(i, [d])); } catch { return false; } }).map((r) => r.title);
     const place = area.town ? `${area.area_district} (${area.town})` : area.area_district;
-    await countEvent(env, groupId, deals, 'seen');
+    await countEvent(env, groupId, [...deals, ...offers], 'seen');
     body = html`<p class="sub">Exclusive codes from independent producers within ${area.area_miles} miles of ${place}, and those that deliver to you.${admin ? html` <a href="${base}/people#area-h">Change your area</a>.` : ''}</p>
       ${deals.length ? html`<div class="deals">${deals.map((d) => dealCard(groupId, d, usesFor(d)))}</div>` : html`<div class="callout"><p>No local deals near you yet. We're signing up producers county by county, starting in Shropshire. <a href="/producers?near=${area.area_district}">See producers near you</a>, or <a href="/contact">nominate one</a>.</p></div>`}
       ${offers.length ? html`<h2 class="offersh">Offers and specials</h2>
         <p class="sub">The producers' own offers, open to everyone. No code needed.</p>
         <ul class="offerlist">${offers.map((o) => html`<li>
           <p class="row-title"><b>${o.title}</b> <span class="tag">${OFFER_KIND[o.kind] || 'Offer'}</span></p>
-          <p class="row-meta">${o.price} · <a href="/p/${o.p.slug}#offer-${o.id}">${o.p.business_name}</a> · ${o.p.near ? distance(o.p.miles) : 'delivers to you'} · ${o.kind === 'preorder' ? `order by ${ends(o.ends_on)}` : `until ${ends(o.ends_on)}`}</p>
+          <p class="row-meta">${o.price} · <a href="/family/g/${groupId}/offers/${o.id}/go">${o.p.business_name}<span class="sr-only">: read about this offer</span></a> · ${o.p.near ? distance(o.p.miles) : 'delivers to you'} · ${o.kind === 'preorder' ? `order by ${ends(o.ends_on)}` : `until ${ends(o.ends_on)}`}</p>
         </li>`)}</ul>` : ''}
       <p class="note">Codes are used in the producer's own shop or at their stall. We never share your family's details with producers.</p>`;
   }
@@ -247,4 +247,15 @@ export async function homeDeals(env, groupId, me) {
       </a></li>`)}</ul>
     </div>
   </section>`;
+}
+
+// An offer tapped: count it, then show it on the producer's page.
+export async function goToOffer(env, user, groupId, offerId) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const { offers } = await dealsForFamily(env, groupId, null, me);
+  const o = offers.find((x) => x.id === offerId);
+  if (!o) return null;
+  await countEvent(env, groupId, [o], 'open');
+  return new Response(null, { status: 303, headers: { Location: `/p/${o.p.slug}#offer-${o.id}`, 'Cache-Control': 'no-store' } });
 }

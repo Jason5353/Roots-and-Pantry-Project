@@ -6,12 +6,14 @@ import { html, sha256 } from './util.js';
 import { todayUK } from './producer.js';
 
 export const EVENTS = { seen: 'Shown to families', code: 'Codes opened', till: 'Shown at the till', shop: 'Visits to your shop' };
+// Offers and specials have no code: we count when families see them and when they tap through to read them.
+export const OFFER_EVENTS = { seen: 'Shown to families', open: 'Tapped to read more' };
 
 const onceKey = async (groupId, dealId, event, day) => `st:${(await sha256(`${groupId}|${dealId}|${event}|${day}`)).slice(0, 32)}`;
 
 // Count one event for several deals at once (one query each for the checks, one for the totals).
 export async function countEvent(env, groupId, deals, event) {
-  if (!EVENTS[event] || !deals?.length) return;
+  if (!(EVENTS[event] || OFFER_EVENTS[event]) || !deals?.length) return;
   const day = todayUK();
   const t = Math.floor(Date.now() / 1000);
   const keys = await Promise.all(deals.map((d) => onceKey(groupId, d.id, event, day)));
@@ -48,4 +50,25 @@ export async function statsPanel(env, producerId, deals) {
       </table></div>` : html`<p>No figures yet. They appear here once families near you start seeing your deals.</p>`}
     <p class="note">Last 30 days, with all-time totals in brackets. Each family counts once a day per deal. These are totals only: we never tell you who saw or used a deal. "Codes opened" and "Visits to your shop" are counted when families tap them in the app, so the real number of sales may be different.</p>
   </section>`;
+}
+
+// The same panel for offers and specials (stored in deal_stats under the offer's id).
+export async function offerStatsPanel(env, producerId, offers) {
+  if (!offers.length) return '';
+  const since = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+  const ids = offers.map((o) => o.id);
+  const rows = (await env.DB.prepare(
+    `SELECT deal_id, event, SUM(n) AS total, SUM(CASE WHEN day >= ? THEN n ELSE 0 END) AS recent FROM deal_stats
+     WHERE producer_id = ? AND deal_id IN (${ids.map(() => '?').join(',')}) GROUP BY deal_id, event`,
+  ).bind(since, producerId, ...ids).all()).results;
+  const get = (id, ev, k) => rows.find((r) => r.deal_id === id && r.event === ev)?.[k] || 0;
+  const shown = offers.filter((o) => rows.some((r) => r.deal_id === o.id));
+  if (!shown.length) return html`<p class="note">Figures for your offers appear here once families near you start seeing them.</p>`;
+  return html`<h3 class="statsh">How families used your offers</h3>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Figures for each offer"><table class="stats">
+      <caption class="sr-only">Each offer, last 30 days (all time in brackets)</caption>
+      <thead><tr><th scope="col">Offer</th>${Object.values(OFFER_EVENTS).map((l) => html`<th scope="col">${l}</th>`)}</tr></thead>
+      <tbody>${shown.map((o) => html`<tr><th scope="row">${o.title}</th>${Object.keys(OFFER_EVENTS).map((ev) => html`<td>${get(o.id, ev, 'recent')} <span class="muted">(${get(o.id, ev, 'total')})</span></td>`)}</tr>`)}</tbody>
+    </table></div>
+    <p class="note">Last 30 days, all time in brackets. Each family counts once a day per offer. Totals only: we never tell you who.</p>`;
 }

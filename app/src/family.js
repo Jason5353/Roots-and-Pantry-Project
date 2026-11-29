@@ -7,7 +7,7 @@ import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
 import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
 import { colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
-import { homeDeals, postDealStat, goToShop } from './localdeals.js';
+import { homeDeals, postDealStat, goToShop, goToOffer } from './localdeals.js';
 import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
 import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
@@ -824,6 +824,7 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals$`))) && method === 'GET') return dealsPage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/go$`))) && method === 'GET') return goToShop(env, user, m[1], m[2]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/offers/${ID}/go$`))) && method === 'GET') return goToOffer(env, user, m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/stat$`))) && method === 'POST') return postDealStat(env, user, m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/deals/${ID}/till$`))) && method === 'GET') return tillPage(request, env, user, m[1], m[2]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/list$`))) && method === 'GET') return listPage(request, env, user, m[1], url);
