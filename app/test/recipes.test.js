@@ -329,3 +329,47 @@ describe('editing', () => {
     expect((await get(`/family/g/${gid}/r/${bos}/edit`, stranger)).status).toBe(404);
   });
 });
+
+describe('favourites', () => {
+  it('each person has their own hearts, shown on cards, the recipe page and the Favourites tab', async () => {
+    const { cookie, gid } = await startGroup('fav1@example.com', 'Hart', 'Dave');
+    const priya = await addMember(cookie, gid, 'fav2@example.com', 'Priya');
+    fakeWeb({ [PAGE]: bbc, 'https://images.example.com/honey-chicken.jpg': JPEG });
+    const rid = (await post(`/family/g/${gid}/add`, { url: PAGE }, cookie)).headers.get('Location').match(/\/r\/([^?]+)/)[1];
+
+    expect(await (await get(`/family/g/${gid}/favourites`, cookie)).text()).toContain('Nothing here yet');
+    // Without JavaScript: a normal post, back to the card.
+    const r = await post(`/family/g/${gid}/r/${rid}/fav`, { back: `/family/g/${gid}?c=Dinners` }, cookie);
+    expect(r.headers.get('Location')).toBe(`/family/g/${gid}?c=Dinners#r-${rid}`);
+    const home = await (await get(`/family/g/${gid}`, cookie)).text();
+    expect(home).toContain('aria-pressed="true"');
+    expect(await (await get(`/family/g/${gid}/r/${rid}`, cookie)).text()).toContain('In your favourites');
+    const favs = await (await get(`/family/g/${gid}/favourites`, cookie)).text();
+    expect(favs).toContain('1 recipe you&#39;ve hearted');
+    expect(favs).toContain('Honey chicken');
+    // Priya's hearts are her own.
+    expect(await (await get(`/family/g/${gid}/favourites`, priya)).text()).toContain('Nothing here yet');
+    expect(await (await get(`/family/g/${gid}`, priya)).text()).not.toContain('aria-pressed="true"');
+
+    // With JavaScript: JSON answer, toggles off.
+    const j = await exports.default.fetch(new Request(`${BASE}/family/g/${gid}/r/${rid}/fav`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', Origin: BASE, 'Sec-Fetch-Site': 'same-origin', Cookie: cookie }, body: '',
+    }));
+    expect(await j.json()).toEqual({ fav: false });
+    expect(await (await get(`/family/g/${gid}/favourites`, cookie)).text()).toContain('Nothing here yet');
+  });
+
+  it('ignores outside "back" links, keeps outsiders out, and clears hearts when someone leaves', async () => {
+    const { cookie, gid } = await startGroup('fav3@example.com', 'Hill', 'Ann');
+    const bo = await addMember(cookie, gid, 'fav4@example.com', 'Bo');
+    const rid = (await postMultipart(`/family/g/${gid}/add`, typed(), cookie)).headers.get('Location').match(/\/r\/([^?]+)/)[1];
+    const r = await post(`/family/g/${gid}/r/${rid}/fav`, { back: 'https://evil.example/' }, bo);
+    expect(r.headers.get('Location')).toBe(`/family/g/${gid}#r-${rid}`);
+    const stranger = await signIn('fav5@example.com');
+    expect((await post(`/family/g/${gid}/r/${rid}/fav`, {}, stranger)).status).toBe(404);
+    const boId = (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind('fav4@example.com').first()).id;
+    expect(await env.DB.prepare('SELECT 1 FROM favourites WHERE user_id = ?').bind(boId).first()).not.toBeNull();
+    await post(`/family/g/${gid}/leave`, {}, bo);
+    expect(await env.DB.prepare('SELECT 1 FROM favourites WHERE user_id = ?').bind(boId).first()).toBeNull();
+  });
+});

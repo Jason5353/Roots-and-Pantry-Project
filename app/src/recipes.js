@@ -29,18 +29,31 @@ const json = (s, d = []) => { try { return JSON.parse(s); } catch { return d; } 
 
 // ---------- data ----------
 
-export const recipesFor = (env, groupId) => env.DB.prepare(
-  `SELECT id, title, description, category, tags, cuisine, total_mins, prep_mins, cook_mins, ingredients, source_name, photo_key, added_by_name, created_at
-   FROM recipes WHERE group_id = ? ORDER BY created_at DESC LIMIT ?`,
-).bind(groupId, MAX_RECIPES_PER_GROUP + 50).all().then((r) => r.results);
+// userId: whose hearts to show (fav = 1 when it's one of their favourites).
+export const recipesFor = (env, groupId, userId = '') => env.DB.prepare(
+  `SELECT r.id, r.title, r.description, r.category, r.tags, r.cuisine, r.total_mins, r.prep_mins, r.cook_mins, r.ingredients, r.source_name, r.photo_key, r.added_by_name, r.created_at,
+     f.created_at AS fav_at
+   FROM recipes r LEFT JOIN favourites f ON f.recipe_id = r.id AND f.user_id = ?
+   WHERE r.group_id = ? ORDER BY r.created_at DESC LIMIT ?`,
+).bind(userId, groupId, MAX_RECIPES_PER_GROUP + 50).all().then((r) => r.results);
 
 const getRecipe = (env, groupId, id) => env.DB.prepare('SELECT * FROM recipes WHERE id = ? AND group_id = ?').bind(id, groupId).first();
 
 // ---------- cards (home page) ----------
 
-export function recipeCard(gid, r) {
+// The heart: a tiny form, so it works without JavaScript (family-fav.js saves without reloading).
+export function heart(gid, r, back) {
+  const on = Boolean(r.fav_at);
+  return html`<form method="post" action="/family/g/${gid}/r/${r.id}/fav" class="favform" data-fav>
+    <input type="hidden" name="back" value="${back}" />
+    <button type="submit" class="heart" aria-pressed="${on ? 'true' : 'false'}"><span aria-hidden="true">${on ? '❤️' : '🤍'}</span><span class="sr-only">Favourite: ${r.title}</span></button>
+  </form>`;
+}
+
+export function recipeCard(gid, r, back = `/family/g/${gid}`) {
   const t = r.total_mins || (r.prep_mins || 0) + (r.cook_mins || 0);
-  return html`<div class="cardwrap">
+  return html`<div class="cardwrap" id="r-${r.id}">
+    ${heart(gid, r, back)}
     <a href="/family/g/${gid}/r/${r.id}" class="card">
       <div class="ph">
         ${r.photo_key ? html`<img src="/family/g/${gid}/r/${r.id}/photo" alt="" loading="lazy" decoding="async" />` : html`<span class="noimg">${r.title}</span>`}
@@ -507,6 +520,7 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
   const r = await getRecipe(env, groupId, recipeId);
   if (!r) return null;
   const base = `/family/g/${groupId}`;
+  const fav = await env.DB.prepare('SELECT 1 FROM favourites WHERE user_id = ? AND recipe_id = ?').bind(user.id, recipeId).first();
   const ingredients = json(r.ingredients), steps = json(r.steps), tags = json(r.tags);
   const isHead = (s) => typeof s === 'string' && s.startsWith('# ');
   const canDelete = canChange(me, user, r);
@@ -563,6 +577,10 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
         </div>
         <div class="method">
           <div class="tools">
+            <form method="post" action="${base}/r/${r.id}/fav" class="favform" data-fav>
+              <input type="hidden" name="back" value="${base}/r/${r.id}" />
+              <button type="submit" class="btn btn-ghost btn-fav" aria-pressed="${fav ? 'true' : 'false'}"><span aria-hidden="true" data-icon>${fav ? '❤️' : '🤍'}</span> <span data-label>${fav ? 'In your favourites' : 'Add to favourites'}</span></button>
+            </form>
             <button type="button" class="btn btn-ghost" id="wake" aria-pressed="false" hidden>Keep screen on</button>
             ${r.source_url ? html`<a class="btn btn-ghost" href="${r.source_url}" rel="noopener noreferrer" target="_blank">Open original<span class="sr-only"> (opens in a new tab)</span></a>` : ''}
             ${canDelete ? html`<a class="btn btn-ghost" href="${base}/r/${r.id}/edit">Edit</a>` : ''}
@@ -625,4 +643,49 @@ export async function deleteGroupPhotos(env, groupId) {
     if (list.objects.length) await env.PHOTOS.delete(list.objects.map((o) => o.key));
     cursor = list.truncated ? list.cursor : undefined;
   } while (cursor);
+}
+
+// ---------- favourites ----------
+
+const safeBack = (gid, v) => {
+  const b = String(v || '');
+  const base = `/family/g/${gid}`;
+  return (b === base || b.startsWith(`${base}/`) || b.startsWith(`${base}?`)) && !/[\s#]|\/\//.test(b) && b.length < 300 ? b : base;
+};
+
+// Toggle a heart. Returns JSON for family-fav.js, or sends the page back to where it was.
+export async function postFav(request, env, user, groupId, recipeId, form) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const r = await env.DB.prepare('SELECT id FROM recipes WHERE id = ? AND group_id = ?').bind(recipeId, groupId).first();
+  if (!r) return null;
+  const had = await env.DB.prepare('SELECT 1 FROM favourites WHERE user_id = ? AND recipe_id = ?').bind(user.id, recipeId).first();
+  if (had) await env.DB.prepare('DELETE FROM favourites WHERE user_id = ? AND recipe_id = ?').bind(user.id, recipeId).run();
+  else await env.DB.prepare('INSERT OR IGNORE INTO favourites (user_id, recipe_id, created_at) VALUES (?, ?, ?)').bind(user.id, recipeId, now()).run();
+  if ((request.headers.get('Accept') || '').includes('application/json')) {
+    return new Response(JSON.stringify({ fav: !had }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  }
+  const back = safeBack(groupId, form.get('back'));
+  return new Response(null, { status: 303, headers: { Location: back.includes('/r/') ? back : `${back}#r-${recipeId}`, 'Cache-Control': 'no-store' } });
+}
+
+export async function favouritesPage(request, env, user, groupId) {
+  const me = await membership(env, groupId, user.id);
+  if (!me) return null;
+  const favs = (await recipesFor(env, groupId, user.id)).filter((r) => r.fav_at).sort((a, b) => b.fav_at - a.fav_at);
+  const base = `/family/g/${groupId}`;
+  return famPage(env, user, me, {
+    title: 'Favourites',
+    active: 'favs',
+    body: html`<section class="block"><div class="wrap">
+      <h1 class="pageh1">Your favourites</h1>
+      <p class="sub">${favs.length ? `${favs.length} ${favs.length === 1 ? 'recipe' : 'recipes'} you've hearted, newest first. Only you see your favourites.` : 'Only you see your favourites.'}</p>
+      ${favs.length
+        ? html`<div class="grid">${favs.map((r) => recipeCard(groupId, r, `${base}/favourites`))}</div>`
+        : html`<div class="empty">
+            <p>Nothing here yet. Tap the 🤍 on any recipe to keep your go-to dinners one tap away.</p>
+            <a class="btn btn-red" href="${base}">Browse our recipes</a>
+          </div>`}
+    </div></section>`,
+  });
 }

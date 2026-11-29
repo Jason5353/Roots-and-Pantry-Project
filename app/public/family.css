@@ -260,3 +260,13 @@ fieldset.ingfield.has-error { padding-left: 14px }
 .photopreview.current { display: block; margin: 0 0 10px }
 .addpage p.label { font-weight: 700; margin: 0 0 8px }
 .addpage .check + label { margin-top: 16px }
+
+/* favourites */
+.favform { margin: 0 }
+.cardwrap .favform { position: absolute; right: 10px; top: 8px; z-index: 2 }
+.heart { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .95); box-shadow: 0 2px 8px rgba(30, 42, 74, .2); font-size: 20px; line-height: 1; cursor: pointer; display: grid; place-items: center }
+.heart:hover { transform: scale(1.08) }
+.heart[aria-pressed="true"] { background: #fff }
+@media (prefers-reduced-motion: reduce) { .heart:hover { transform: none } }
+.btn-fav[aria-pressed="true"] { border-color: var(--pepper); }
+h1.pageh1 { font-weight: 800; font-size: clamp(36px, 5vw, 56px); letter-spacing: -.03em; line-height: 1; margin: 0 0 10px }

@@ -5,7 +5,7 @@ import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from '
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY } from './emailtext.js';
-import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
+import { recipesFor, recipeCard, matches, CATEGORIES, getAdd, postAdd, getEdit, postEdit, recipePage, postFav, favouritesPage, postDeleteRecipe, recipePhoto, deleteGroupPhotos } from './recipes.js';
 
 export const familyOpen = (env) => env.FAMILY_SIGNUP_OPEN === 'true';
 
@@ -344,7 +344,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
   const tabbar = html`<nav class="tabbar" aria-label="${me.name} Family Recipes (bottom)">
     ${NAV.map(([href, , key, icon, short]) => html`<a href="${base}${href}" ${current(key)}><span class="i" aria-hidden="true">${icon}</span>${short}</a>`)}
   </nav>`;
-  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: html`${raw('<link rel="stylesheet" href="/family.css" />')}${head}`, header, footer, after: tabbar });
+  return page(env, { title: title ? `${title} | ${bookTitle(me.name)}` : bookTitle(me.name), user, status, body, bodyClass: 'fam', head: html`${raw('<link rel="stylesheet" href="/family.css" /><script src="/family-fav.js" defer></script>')}${head}`, header, footer, after: tabbar });
 }
 
 const PLACEHOLDER_SNAPS = [
@@ -359,7 +359,7 @@ const blankSnap = ([icon, caption, cls]) => html`<figure class="snap ${cls}"><di
 export async function familyHomePage(request, env, user, groupId, url) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
-  const [members, all] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId)]);
+  const [members, all] = await Promise.all([membersOf(env, groupId), recipesFor(env, groupId, user.id)]);
   const base = `/family/g/${groupId}`;
   const q = (url?.searchParams.get('q') || '').trim().slice(0, 80);
   const cat = url?.searchParams.get('c') || '';
@@ -417,7 +417,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
         <div class="wrap">
           <h2>Just added</h2>
           <p class="sub">The latest finds from the family, newest first.</p>
-          <div class="grid featured">${all.slice(0, 5).map((r) => recipeCard(groupId, r))}</div>
+          <div class="grid featured">${all.slice(0, 5).map((r) => recipeCard(groupId, r, base))}</div>
         </div>
       </section>`}
       <section class="block" id="all">
@@ -426,14 +426,13 @@ export async function familyHomePage(request, env, user, groupId, url) {
           <p class="sub">${filtering
             ? html`${filtered.length} ${filtered.length === 1 ? 'recipe' : 'recipes'}${q ? html` matching “${q}”` : ''}. <a href="${base}#all">Show everything</a>`
             : 'Everything the family has saved, newest first.'}</p>
-          ${filtered.length ? html`<div class="grid">${filtered.map((r) => recipeCard(groupId, r))}</div>` : html`<p class="noresults">Nothing matches that yet. Try another word, or <a href="${base}/add">add a recipe</a>.</p>`}
+          ${filtered.length ? html`<div class="grid">${filtered.map((r) => recipeCard(groupId, r, link({}).replace('#all', '')))}</div>` : html`<p class="noresults">Nothing matches that yet. Try another word, or <a href="${base}/add">add a recipe</a>.</p>`}
         </div>
       </section>`}`,
   });
 }
 
 const COMING = {
-  favs: ['Favourites', 'Tap the heart on any recipe to keep it here, so your go-to dinners are always one tap away.'],
   list: ['Shopping list', 'One list the whole family can add to. Add a recipe\'s ingredients in one tap, tick things off in the shop, and see local deals beside them.'],
   deals: ['Local deals', 'Offers from independent producers near you, matched to what your family cooks.'],
 };
@@ -645,6 +644,7 @@ export async function postMemberAction(request, env, user, groupId, memberId, ac
     return back(`/family/g/${groupId}/people`, 'role');
   }
   await env.DB.prepare('DELETE FROM family_members WHERE group_id = ? AND user_id = ?').bind(groupId, memberId).run();
+  await env.DB.prepare('DELETE FROM favourites WHERE user_id = ? AND recipe_id IN (SELECT id FROM recipes WHERE group_id = ?)').bind(memberId, groupId).run();
   await audit(env, user.id, 'family.removed', groupId, { member: memberId });
   return back(`/family/g/${groupId}/people`, 'removed');
 }
@@ -698,6 +698,7 @@ export async function postLeave(request, env, user, groupId) {
     return peoplePage(request, env, user, groupId, { errors: [{ field: 'leave-h', msg: "You're the only admin. Make someone else an admin first, then you can leave." }] });
   }
   await env.DB.prepare('DELETE FROM family_members WHERE group_id = ? AND user_id = ?').bind(groupId, user.id).run();
+  await env.DB.prepare('DELETE FROM favourites WHERE user_id = ? AND recipe_id IN (SELECT id FROM recipes WHERE group_id = ?)').bind(user.id, groupId).run();
   await audit(env, user.id, 'family.left', groupId);
   return back('/family', 'left');
 }
@@ -722,10 +723,12 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   }
   if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
-  if ((m = path.match(new RegExp(`^/family/g/${ID}/(favourites|list|deals)$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], { favourites: 'favs', list: 'list', deals: 'deals' }[m[2]]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/favourites$`))) && method === 'GET') return favouritesPage(request, env, user, m[1]);
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/(list|deals)$`))) && method === 'GET') return comingSoonPage(request, env, user, m[1], { list: 'list', deals: 'deals' }[m[2]]);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/add$`)))) return method === 'GET' ? getAdd(request, env, user, m[1], url) : postAdd(request, env, user, m[1], form);
-  if ((m = path.match(new RegExp(`^/family/g/${ID}/r/${ID}(?:/(photo|delete|edit))?$`)))) {
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/r/${ID}(?:/(photo|delete|edit|fav))?$`)))) {
     const [, gid, rid, act] = m;
+    if (act === 'fav') return method === 'POST' ? postFav(request, env, user, gid, rid, form) : null;
     if (act === 'edit') return method === 'GET' ? getEdit(request, env, user, gid, rid) : postEdit(request, env, user, gid, rid, form);
     if (method === 'GET' && !act) return recipePage(request, env, user, gid, rid, url);
     if (method === 'GET' && act === 'photo') return recipePhoto(request, env, user, gid, rid);

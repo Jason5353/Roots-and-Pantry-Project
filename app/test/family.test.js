@@ -89,7 +89,7 @@ describe('starting a family group', () => {
     expect(home).toContain(`href="/family/g/${gid}/people"`);
     expect(home).toContain('/family.css');
     // The other tabs are there, with a coming-soon page each.
-    for (const tab of ['favourites', 'list', 'deals']) {
+    for (const tab of ['list', 'deals']) {
       const r = await get(`/family/g/${gid}/${tab}`, cookie);
       expect(r.status).toBe(200);
       expect(await r.text()).toContain('Coming soon');
