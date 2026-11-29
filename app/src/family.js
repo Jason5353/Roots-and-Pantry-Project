@@ -867,7 +867,7 @@ async function phonePage(request, env, user, groupId) {
         <h2 id="android-h">Android</h2>
         <ol>
           <li>Open <b>${env.APP_URL.replace('https://', '')}</b> in Chrome and sign in.</li>
-          <li>Tap the <b>⋮</b> menu, then <b>Install and create shortcut</b>, then <b>Install</b>. (Some phones say <b>Add to Home screen</b> or <b>Install app</b> instead.)</li>
+          <li>Tap the <b>⋮</b> menu, then <b>Install and create shortcut</b>, then <b>Install</b> (not <b>Create shortcut</b>, which won't appear in the Share menu). (Some phones say <b>Add to Home screen</b> or <b>Install app</b> instead.)</li>
           <li>Next time you're on a recipe, tap <b>Share</b> and pick <b>Roots &amp; Pantry</b>.</li>
           <li>Check the link, then tap <b>Add recipe</b>.</li>
         </ol>
