@@ -567,11 +567,12 @@ details.pact > summary.btn { gap: 6px }
 .photomore { display: grid; place-items: center; height: 100%; min-height: 80px; border: 2px dashed var(--ink-soft); border-radius: 8px; font-weight: 700; text-decoration: none; color: var(--ink) }
 .btnrow { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 }
 .fold { border: 2px solid var(--ink); border-radius: 18px; background: #fff; margin: 0 0 16px }
-.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 14px 20px; min-height: 44px; flex-wrap: wrap }
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 14px 20px; min-height: 44px }
 .fold > summary::-webkit-details-marker { display: none }
 .fold .ft { font-weight: 800; font-size: 18px }
-.fold .fs { color: var(--ink-soft); display: inline-flex; align-items: center; gap: 8px; min-width: 0 }
-.fold .fc { margin-left: auto; font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 3px }
+.fold .fs { color: var(--ink-soft); flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.fold .fs .swdot { vertical-align: -2px; margin-right: 8px }
+.fold .fc { flex: none; margin-left: auto; font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 3px }
 .fold .fc::after { content: " ▾" } .fold[open] .fc::after { content: " ▴" }
 .fold .foldbody { padding: 0 20px 20px }
 .swdot { width: 16px; height: 16px; border-radius: 50%; display: inline-block }
