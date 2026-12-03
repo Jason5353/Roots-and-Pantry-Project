@@ -18,10 +18,13 @@ export const site = {
   phoneHref: 'tel:+447821453905',
   // The app. Cloudflare Pages preview builds set PUBLIC_APP_URL to the test app.
   app: import.meta.env.PUBLIC_APP_URL || 'https://app.rootsandpantry.co.uk',
-  // Stage 1: the family app isn't open yet.
-  familyOpen: false,
+  // Stage 2: the family app is open (3 Dec 2026).
+  familyOpen: true,
   producerSignupOpen: true,
 };
+
+// Families start here: sign in, then start a family book.
+export const familyStart = `${site.app}/signin?next=/family/new`;
 
 export const mail = (subject) => `mailto:${site.email}?subject=${encodeURIComponent(subject)}`;
 

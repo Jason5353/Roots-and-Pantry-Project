@@ -139,7 +139,7 @@ const counties = [
       </div>
       <div class="panel">
         <h2>Join the first wave</h2>
-        <p>We're building the Shropshire directory now, ready for families when sign-up opens. It takes about five minutes.</p>
+        <p>{site.familyOpen ? 'Families are signing up now. Get your deal in front of them' : "We're building the Shropshire directory now, ready for families when sign-up opens"}. It takes about five minutes.</p>
         <div class="btns"><a class="btn btn-green" href={`${site.app}/signin?next=/producer/join`}>List your business</a><a class="btn btn-ghost" href={`${site.app}/producers/interest`}>Email me the details</a></div>
       </div>
     </div>
