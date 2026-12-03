@@ -583,3 +583,4 @@ details.pact > summary.btn { gap: 6px }
 .famcol .fold { margin: 0 }
 .famcol { gap: 20px }
 @media (max-width: 900px) { .famgrid > .famcol:last-child { order: -1 } }
+.famcol .done-row { margin: 4px 0 0 }

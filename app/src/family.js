@@ -388,13 +388,13 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         ${admin ? fold('colour', 'Colour', html`<span class="swdot sw-${me.colour && me.colour !== 'red' ? me.colour : 'red'}" aria-hidden="true"></span>${colourName(me)}`, colourForm(base, me), justDid === 'colour') : ''}
         ${fold('cats', 'Categories', categoriesSummary(me), categoriesPanel(base, me), /^cat/.test(justDid || ''), admin ? 'Change' : 'Show')}
         ${admin ? fold('area', 'Local deals', areaSummary(area), areaSettings(base, area || {}, values, areaError, { bare: true }), !!areaError || justDid === 'area') : ''}
+        ${leavePanel}
+        <p class="done-row">${done}</p>
       </div>
       <div class="famcol">
         ${peoplePanel}
-        ${leavePanel}
       </div>
-    </div>
-    <div class="wrap"><p class="done-row">${done}</p></div>`}`,
+    </div>`}`,
   });
 }
 
