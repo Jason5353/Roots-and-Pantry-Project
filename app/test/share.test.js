@@ -49,8 +49,10 @@ describe('adding recipes from a phone', () => {
 
   it('asks which family when someone is in more than one', async () => {
     const { cookie, gid } = await startGroup('share2@example.com', 'Hartley');
-    const r2 = await post('/family/new', { family_name: 'Lewis', display_name: 'Jay', adult: 'yes' }, cookie);
-    const gid2 = r2.headers.get('Location').match(/\/family\/g\/([^/?]+)/)[1];
+    // One family each to start, so join another family's book (as if invited).
+    const { gid: gid2 } = await startGroup('share2b@example.com', 'Lewis');
+    const me = (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind('share2@example.com').first()).id;
+    await env.DB.prepare("INSERT INTO family_members (group_id, user_id, display_name, role, adult_confirmed_at, joined_at) VALUES (?, ?, 'Jay', 'member', 1, 1)").bind(gid2, me).run();
     const t = await (await get(`/family/share?url=${encodeURIComponent(LINK)}`, cookie)).text();
     expect(t).toContain('Add it to which family?');
     expect(t).toContain(`/family/g/${gid}/add?url=`);

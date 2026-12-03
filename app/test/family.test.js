@@ -57,6 +57,22 @@ describe('family names', () => {
 });
 
 describe('starting a family group', () => {
+  it('lets each person start one family book, but still join others', async () => {
+    const { cookie, gid } = await startGroup('onebook@example.com', 'Onebook', 'Olly');
+    const again = await (await get('/family/new', cookie)).text();
+    expect(again).toContain('You already have a family book');
+    expect(again).toContain(`/family/g/${gid}`);
+    const r = await post('/family/new', { family_name: 'Second', display_name: 'Olly', adult: 'yes' }, cookie);
+    expect(r.status).not.toBe(303);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM family_groups WHERE created_by = (SELECT id FROM users WHERE email = ?)').bind('onebook@example.com').first()).n).toBe(1);
+    const home = await (await get(`/family/g/${gid}`, cookie)).text();
+    expect(home).not.toContain('Start your own family book');
+    // Someone only invited into another family can still start their own.
+    const other = await startGroup('onebook-nan@example.com', 'Nanbook', 'Nan');
+    const t = await invite(other.cookie, other.gid, 'onebook-kid@example.com', 'Kid');
+    const kidCookie = await join('onebook-kid@example.com', t.token, 'Kid');
+    expect(await (await get('/family/new', kidCookie)).text()).toContain('Start your family recipe book');
+  });
   it('keeps the three-step welcome while people use it', async () => {
     const { cookie, gid } = await startGroup('welcome@example.com', 'Welcome', 'Wendy');
     const r = await post(`/family/g/${gid}/invite`, { invite_name: 'Gran', invite_email: 'gran-welcome@example.com', role: 'member', setup: '1' }, cookie);

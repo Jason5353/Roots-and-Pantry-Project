@@ -149,7 +149,8 @@ export async function postCode(request, env, form) {
   const t = now();
   let user = await env.DB.prepare(`SELECT id, role,
       EXISTS (SELECT 1 FROM producers p WHERE p.user_id = users.id) AS is_producer,
-      EXISTS (SELECT 1 FROM family_members f WHERE f.user_id = users.id) AS in_family
+      EXISTS (SELECT 1 FROM family_members f WHERE f.user_id = users.id) AS in_family,
+      EXISTS (SELECT 1 FROM family_groups g WHERE g.created_by = users.id) AS started_family
     FROM users WHERE email = ?`).bind(email).first();
   if (!user) {
     const role = email === normEmail(env.OWNER_EMAIL) ? 'owner' : 'producer';
@@ -160,8 +161,8 @@ export async function postCode(request, env, form) {
     await env.DB.prepare('UPDATE users SET last_login_at = ?, inactive_warned_at = NULL WHERE id = ?').bind(t, user.id).run();
   }
   await audit(env, user.id, 'signin', user.id);
-  // "Start your family book" from someone who already has one: take them to it rather than starting another.
-  const dest = next === '/producer' ? landingFor(env, user) : next === '/family/new' && user.in_family ? '/family' : next;
+  // "Start your family book" from someone who already started one: take them to it (one each to start).
+  const dest = next === '/producer' ? landingFor(env, user) : next === '/family/new' && user.started_family ? '/family' : next;
   return startSession(env, user.id, dest);
 }
 

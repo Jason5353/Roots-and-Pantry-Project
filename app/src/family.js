@@ -40,11 +40,14 @@ const validPersonName = (s) => s.length >= 1 && s.length <= 30 && /\p{L}/u.test(
 // ---------- data ----------
 
 export const groupsFor = (env, userId) => env.DB.prepare(
-  `SELECT g.id, g.name, m.role, m.display_name,
+  `SELECT g.id, g.name, g.created_by, m.role, m.display_name,
      (SELECT COUNT(*) FROM family_members x WHERE x.group_id = g.id) AS people
    FROM family_members m JOIN family_groups g ON g.id = m.group_id
    WHERE m.user_id = ? ORDER BY g.name`,
 ).bind(userId).all().then((r) => r.results);
+
+// One family book each to start (Jason, 3 Dec 2026); people can still be invited into other families.
+export const startedOne = (groups, userId) => groups.some((g) => g.created_by === userId);
 
 export const membership = (env, groupId, userId) => env.DB.prepare(
   'SELECT g.id, g.name, g.colour, g.categories, m.user_id, m.role, m.display_name, m.age_band, m.picture, m.parent_id, m.photo_key FROM family_members m JOIN family_groups g ON g.id = m.group_id WHERE m.group_id = ? AND m.user_id = ?',
@@ -124,7 +127,7 @@ export async function familyHome(request, env, user, url) {
           <p class="row-meta">You're ${g.display_name} · ${g.people} ${g.people === 1 ? 'person' : 'people'}</p>
         </li>`)}</ul>
       </section>` : ''}
-      ${groups.length < MAX_GROUPS_PER_PERSON ? html`<p><a href="/family/new">Start ${groups.length ? 'another' : 'a'} family group</a></p>` : ''}
+      ${groups.length < MAX_GROUPS_PER_PERSON && !startedOne(groups, user.id) ? html`<p><a href="/family/new">Start ${groups.length ? 'your own' : 'a'} family book</a></p>` : ''}
     </div>`,
   });
 }
@@ -135,6 +138,10 @@ export async function getNewGroup(request, env, user, { values = {}, errors = []
   if (user.role === 'child') return back('/family');
   const err = (f) => errors.find((e) => e.field === f)?.msg;
   const groups = await groupsFor(env, user.id);
+  const mine = groups.find((g) => g.created_by === user.id);
+  if (mine) {
+    return notice(env, user, 'You already have a family book', html`<p>Everyone starts one family book: yours is <a href="/family/g/${mine.id}">${bookTitle(mine.name)}</a>. Invite the rest of the family into it from its Family tab. You can still join other families' books when they invite you.</p>`);
+  }
   if (groups.length >= MAX_GROUPS_PER_PERSON) {
     return notice(env, user, "You're in the most family groups we allow", html`<p>You can be in up to ${MAX_GROUPS_PER_PERSON}. Leave one first, or <a href="/contact">contact us</a> if you need more.</p>`);
   }
@@ -166,7 +173,8 @@ export async function postNewGroup(request, env, user, form) {
   if (!validPersonName(values.display_name)) errors.push({ field: 'display_name', msg: 'Enter your name, up to 30 characters' });
   if (!values.adult) errors.push({ field: 'adult', msg: 'Tick to confirm you\'re 18 or over' });
   if (errors.length) return getNewGroup(request, env, user, { values, errors });
-  if ((await groupsFor(env, user.id)).length >= MAX_GROUPS_PER_PERSON) return getNewGroup(request, env, user);
+  const groups = await groupsFor(env, user.id);
+  if (groups.length >= MAX_GROUPS_PER_PERSON || startedOne(groups, user.id)) return getNewGroup(request, env, user);
   if (!(await rateLimit(env, `family:new:${user.id}`, NEW_GROUPS_PER_PERSON_PER_DAY, DAY))) {
     return getNewGroup(request, env, user, { values, errors: [{ field: 'family_name', msg: "You've started a few groups today. Please try again tomorrow." }] });
   }
@@ -432,7 +440,7 @@ export async function famPage(env, user, me, { title, active = '', body, status 
           <ul>
             <li><a href="${base}/people">${child ? 'Our family' : 'People and settings'}</a></li>
             ${child ? '' : html`<li><a href="${base}/phone" ${active === 'phone' ? raw('aria-current="page"') : ''}>Add recipes from your phone</a></li>`}
-            ${groups.length < MAX_GROUPS_PER_PERSON && !child ? html`<li><a href="/family/new">Start another family</a></li>` : ''}
+            ${groups.length < MAX_GROUPS_PER_PERSON && !child && !startedOne(groups, user.id) ? html`<li><a href="/family/new">Start your own family book</a></li>` : ''}
             ${child ? '' : html`<li><a href="/account">Your account</a></li>`}
             ${user.is_producer ? html`<li><a href="/producer">My producer listing</a></li>` : ''}
             ${user.role === 'owner' || user.role === 'moderator' ? html`<li><a href="/admin">Admin</a></li>` : ''}
