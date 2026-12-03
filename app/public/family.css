@@ -552,3 +552,6 @@ details.pact > summary.btn { gap: 6px }
 .setupsteps h2 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 .stepno { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--pepper-dark); color: #fff; font-size: 18px; font-weight: 700; flex: none }
 .stepdone { font-size: 15px; font-weight: 700; color: var(--basil); background: var(--basil-soft); padding: 2px 10px; border-radius: 99px }
+/* Home collage: the four photos take turns changing (family-collage.js), with a pause button under them. */
+.collagewrap { position: relative }
+.collagepause { display: block; margin: 8px 0 0 auto; position: relative; z-index: 3 }

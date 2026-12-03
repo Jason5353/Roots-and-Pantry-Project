@@ -1,7 +1,7 @@
 // Family groups (stage 2, part 1): start a group, invite people by email, accept invites,
 // and run the group yourselves (admins, members, leaving, renaming, deleting).
 // Switched on by FAMILY_SIGNUP_OPEN = "true" (test only until families open).
-import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from './util.js';
+import { html, raw, esc, now, randomId, sha256, clean, normEmail, validEmail } from './util.js';
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY, HOW_IT_WORKS, esc, brandedEmail } from './emailtext.js';
@@ -510,7 +510,9 @@ export async function familyHomePage(request, env, user, groupId, url) {
               <button class="btn btn-red" type="submit">Search</button>
             </form>
           </div>
-          <div class="collage" aria-hidden="true">${shown.length ? shown.map((p, i) => photoSnap(p, `c${i + 1}`)) : PLACEHOLDER_SNAPS.map(blankSnap)}</div>
+          <div class="collagewrap">
+            <div class="collage" aria-hidden="true" ${photos.length > shown.length ? raw(`data-pool="${esc(JSON.stringify(photos.map((p) => ({ src: homePhotoUrl(groupId, p), caption: p.caption }))))}"`) : ''}>${shown.length ? shown.map((p, i) => photoSnap(p, `c${i + 1}`)) : PLACEHOLDER_SNAPS.map(blankSnap)}</div>
+          </div>
         </div>
       </section>
       ${count === 0 ? html`<section class="block herbs-1">
@@ -551,7 +553,7 @@ export async function familyHomePage(request, env, user, groupId, url) {
           <div class="strip" data-roll>${[...photos].sort((x, y) => y.created_at - x.created_at).map((p) => html`<figure class="snap" ${p.created_at > now() - 7 * 86400 ? raw('data-new') : ''}><img src="${homePhotoUrl(groupId, p)}" alt="${p.caption || 'Family photo'}" loading="lazy" decoding="async" /><figcaption>${p.caption}</figcaption></figure>`)}</div>
         </div>
       </section>` : ''}`,
-    head: photos.length ? raw('<script src="/family-strip.js" defer></script>') : '',
+    head: photos.length ? raw(`<script src="/family-strip.js" defer></script>${photos.length > shown.length ? '<script src="/family-collage.js" defer></script>' : ''}`) : '',
   });
 }
 
