@@ -321,9 +321,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     <h2 id="dlbook-h">Download our recipes</h2>
     <p>Keep a copy of every recipe in ${title}: a <a href="${base}/download.html" download>readable copy</a> you can open or print, or a <a href="${base}/download.json" download>data file</a>. Photos aren't included.</p>
   </section>
-  <section class="panel quiet" aria-labelledby="leave-h">
-    <h2 id="leave-h">${admin ? 'Leave or delete' : 'Leave this family'}</h2>
-    ${admin && admins === 1 && members.length > 1
+  ${fold('leave', admin ? 'Leave or delete' : 'Leave this family', admin ? 'Leave the family, or delete the whole book' : 'Stop seeing this recipe book', html`    ${admin && admins === 1 && members.length > 1
       ? html`<p>You're the only admin. Make someone else an admin first, then you can leave.</p>`
       : html`<p>${members.length === 1 ? "You're the only person here, so leaving deletes the group." : "You'll stop seeing this family's recipe book. An admin can invite you back."}</p>
         <form method="post" action="${base}/leave"><button class="btn btn-ghost" type="submit">${members.length === 1 ? 'Leave and delete the group' : 'Leave this family'}</button></form>`}
@@ -337,7 +335,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         <button class="btn btn-red" type="submit">Delete family group</button>
       </form>
     </details>` : ''}
-  </section>`;
+`, !!err('confirm'), 'Show')}`;
 
   if (setup) {
     const others = [...members.filter((m) => m.user_id !== user.id), ...invites];
@@ -395,7 +393,8 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         ${peoplePanel}
         ${leavePanel}
       </div>
-    </div>`}`,
+    </div>
+    <div class="wrap"><p class="done-row">${done}</p></div>`}`,
   });
 }
 

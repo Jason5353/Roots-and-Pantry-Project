@@ -95,7 +95,8 @@ describe('starting a family group', () => {
     expect(full).toContain('id="fold-cats"');
     expect(full).toContain('id="fold-area"');
     expect(full).toContain('TF1 · within 15 miles');
-    expect(full).not.toContain('Done: go to our recipe book');
+    expect(full).toContain('Done: go to our recipe book');
+    expect(full).toContain('id="fold-leave"');
     const pp = await get(`/family/g/${gid}/photos`, cookie);
     expect(pp.status).toBe(200);
     expect(await pp.text()).toContain('Home page photos');
