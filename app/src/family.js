@@ -1,7 +1,7 @@
 // Family groups (stage 2, part 1): start a group, invite people by email, accept invites,
 // and run the group yourselves (admins, members, leaving, renaming, deleting).
 // Switched on by FAMILY_SIGNUP_OPEN = "true" (test only until families open).
-import { html, raw, esc, now, randomId, sha256, clean, normEmail, validEmail } from './util.js';
+import { html, raw, now, randomId, sha256, clean, normEmail, validEmail } from './util.js';
 import { page, errorList, field } from './layout.js';
 import { sendEmail, rateLimit, audit } from './services.js';
 import { COMPANY, HOW_IT_WORKS, esc, brandedEmail } from './emailtext.js';
