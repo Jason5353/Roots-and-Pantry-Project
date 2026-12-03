@@ -267,3 +267,5 @@ table.stats .muted { color: var(--ink-soft) }
 /* Your account page */
 .account form .btn { margin-top: 14px }
 .account .dl-list li { margin-bottom: 6px }
+/* Robot check still running (turnstile-wait.js): grey, not clickable, text stays readable. */
+.btn:disabled { background: #E6E8EE; border-color: #E6E8EE; color: var(--ink); cursor: wait; box-shadow: none }

@@ -20,6 +20,8 @@ if (out && box) {
     minus.disabled = serves <= 1;
     plus.disabled = serves >= 48;
     document.getElementById('scalenote').hidden = serves === base;
+    const mnote = document.getElementById('methodnote');
+    if (mnote) mnote.hidden = serves === base;
   };
   minus.addEventListener('click', () => { if (serves > 1) { serves--; render(); } });
   plus.addEventListener('click', () => { if (serves < 48) { serves++; render(); } });

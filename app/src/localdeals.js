@@ -189,12 +189,16 @@ export async function tillPage(request, env, user, groupId, dealId) {
 
 // ---------- family setting: our area ----------
 
-export function areaSettings(base, g, values = {}, error = '') {
+export function areaSettings(base, g, values = {}, error = '', { setup = false, done = false } = {}) {
   const district = values.area ?? g.area_district ?? '';
   const miles = Number(values.miles ?? g.area_miles ?? 15);
   return html`<section class="panel" aria-labelledby="area-h">
-    <h2 id="area-h">Local deals</h2>
+    ${setup
+      ? html`<h2 id="area-h"><span class="stepno" aria-hidden="true">2</span> Set your area for local deals ${done ? html`<span class="stepdone">Done ✓</span>` : ''}</h2>
+        <p>So we can show deals from independent food producers near you.</p>`
+      : html`<h2 id="area-h">Local deals</h2>`}
     <form method="post" action="${base}/area" novalidate>
+      ${setup ? raw('<input type="hidden" name="setup" value="1" />') : ''}
       <div class="field${error ? ' has-error' : ''}">
         <label for="area">The first half of your postcode</label>
         <p class="hint" id="area-hint">Like TF1. We use it to find producers near you. A full postcode is cut down to this, and nothing more precise is kept.</p>

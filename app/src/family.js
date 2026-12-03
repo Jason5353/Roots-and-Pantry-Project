@@ -182,7 +182,7 @@ export async function postNewGroup(request, env, user, form) {
 
 // ---------- the group page ----------
 
-export async function peoplePage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200, areaError = '', kidForm = {} } = {}) {
+export async function peoplePage(request, env, user, groupId, { url = null, errors = [], values = {}, status = 200, areaError = '', kidForm = {}, setup: setupOpt = false } = {}) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
   const child = isChild(me);
@@ -228,8 +228,17 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
   const full = members.length + invites.length >= MAX_PEOPLE_PER_GROUP;
   const title = bookTitle(me.name);
   const base = `/family/g/${groupId}`;
-  const setup = url?.searchParams.get('done') === 'started';
+  // First visit after starting a family (and the forms on it): a short three-step welcome instead of every setting.
+  const setup = !child && me.role === 'admin' && (setupOpt || url?.searchParams.get('done') === 'started' || url?.searchParams.get('setup') === '1');
   const done = html`<a class="btn btn-green" href="${base}">Done: go to our recipe book</a>`;
+  const inviteForm = (inSetup = false) => html`<form method="post" action="${base}/invite" novalidate>
+            ${inSetup ? raw('<input type="hidden" name="setup" value="1" />') : ''}
+            ${field({ id: 'invite_name', label: 'Their name', value: values.invite_name, autocomplete: 'off', max: 30, hint: 'How the family will see them. They can change it.', error: err('invite_name') })}
+            ${field({ id: 'invite_email', label: 'Their email address', type: 'email', value: values.invite_email, autocomplete: 'off', max: 254, error: err('invite_email') })}
+            ${roleChoice(values.role)}
+            <p class="note">For grown-ups (18 or over). ${inSetup ? 'Children don\'t need an email address: add them later on the Family tab.' : html`For children, use “Add a child account”: they don't need an email address.`}</p>
+            <button class="btn btn-red" type="submit">Send invitation</button>
+          </form>`;
   const ageTag = (m) => (m.age_band === 'adult' ? html`<span class="role">Adult</span>` : html`<span class="role ${m.age_band === 'under13' ? 'child' : 'teen'}">${BANDS[m.age_band]}</span>`);
 
   const person = (m) => {
@@ -282,13 +291,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
         <div class="pactbody">
           <h3>Invite someone</h3>
           <p>They'll get an email with a link. It works for ${INVITE_DAYS} days. They sign in with that email address, so check it's the one they use.</p>
-          <form method="post" action="${base}/invite" novalidate>
-            ${field({ id: 'invite_name', label: 'Their name', value: values.invite_name, autocomplete: 'off', max: 30, hint: 'How the family will see them. They can change it.', error: err('invite_name') })}
-            ${field({ id: 'invite_email', label: 'Their email address', type: 'email', value: values.invite_email, autocomplete: 'off', max: 254, error: err('invite_email') })}
-            ${roleChoice(values.role)}
-            <p class="note">For grown-ups (18 or over). For children, use “Add a child account”: they don't need an email address.</p>
-            <button class="btn btn-red" type="submit">Send invitation</button>
-          </form>
+          ${inviteForm()}
         </div>
       </details>`) : ''}
       ${addChildDetails(env, base, kids.length, kidForm)}
@@ -326,6 +329,37 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
       </form>
     </details>` : ''}
   </section>`;
+
+  if (setup) {
+    const others = [...members.filter((m) => m.user_id !== user.id), ...invites];
+    const tick = (on) => (on ? html`<span class="stepdone">Done ✓</span>` : '');
+    return famPage(env, user, me, {
+      title: 'Welcome',
+      active: 'family',
+      status: errors.length ? 400 : status,
+      body: html`<div class="wrap pagehead">
+        ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
+        <h1>${title} is ready</h1>
+        <p class="sub">Three quick things to get going. Skip any of them: you can do them later from the Family tab.</p>
+        ${errorList(errors)}
+      </div>
+      <div class="wrap setupsteps">
+        <section class="panel" id="step-invite" aria-labelledby="s1-h">
+          <h2 id="s1-h"><span class="stepno" aria-hidden="true">1</span> Invite your family ${tick(others.length)}</h2>
+          ${others.length ? html`<p>Invited so far: ${others.map((o) => o.display_name).join(', ')}.</p>` : html`<p>They'll get an email with a link. It works for ${INVITE_DAYS} days.</p>`}
+          ${full ? html`<p class="note">Your group is full.</p>` : inviteForm(true)}
+        </section>
+        <div id="step-area">${areaSettings(base, area || {}, values, areaError, { setup: true, done: !!area?.area_district })}</div>
+        <section class="panel" id="step-recipe" aria-labelledby="s3-h">
+          <h2 id="s3-h"><span class="stepno" aria-hidden="true">3</span> Add your first recipe</h2>
+          <p>Paste a link from a recipe website, or type in a family favourite.</p>
+          <p><a class="btn btn-red" href="${base}/add">+ Add a recipe</a></p>
+        </section>
+        <p class="done-row">${done}</p>
+        <p class="note">Photos, colour, categories and child accounts are on the <a href="${base}/people">Family tab</a> whenever you want them.</p>
+      </div>`,
+    });
+  }
 
   return famPage(env, user, me, {
     title: 'Family',
@@ -592,12 +626,14 @@ export async function postInvite(request, env, user, groupId, form) {
   if (!errors.length && !(await rateLimit(env, `family:invite:${groupId}`, INVITES_PER_GROUP_PER_DAY, DAY))) {
     errors.push({ field: 'invite_email', msg: "You've sent a lot of invitations today. Please try again tomorrow." });
   }
-  if (errors.length) return peoplePage(request, env, user, groupId, { errors, values });
+  const setup = form.get('setup') === '1';
+  if (errors.length) return peoplePage(request, env, user, groupId, { errors, values, setup });
   const id = randomId();
   await env.DB.prepare('INSERT INTO family_invites (id, group_id, email, display_name, role, token_hash, invited_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, groupId, values.invite_email, values.invite_name, values.role, `pending:${id}`, user.id, t, t).run();
   await sendInvite(request, env, { inviteId: id, toName: values.invite_name, email: values.invite_email, groupName: me.name, inviter: me.display_name });
   await audit(env, user.id, 'family.invited', groupId, { invite: id, role: values.role });
+  if (setup) return back(`/family/g/${groupId}/people?setup=1&done=invited#step-invite`);
   return back(`/family/g/${groupId}/people`, 'invited');
 }
 
@@ -763,9 +799,11 @@ export async function postArea(request, env, user, groupId, form) {
   const me = await membership(env, groupId, user.id);
   if (!me) return null;
   if (me.role !== 'admin') return back(`/family/g/${groupId}/people`);
+  const setup = form.get('setup') === '1';
   const error = await saveArea(env, groupId, form);
-  if (error) return peoplePage(request, env, user, groupId, { values: { area: String(form.get('area') || '').slice(0, 8), miles: form.get('miles') }, areaError: error, status: 400 });
+  if (error) return peoplePage(request, env, user, groupId, { values: { area: String(form.get('area') || '').slice(0, 8), miles: form.get('miles') }, areaError: error, status: 400, setup });
   await audit(env, user.id, 'family.area', groupId);
+  if (setup) return back(`/family/g/${groupId}/people?setup=1&done=area#step-area`);
   return back(`/family/g/${groupId}/people`, 'area');
 }
 

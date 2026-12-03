@@ -57,6 +57,26 @@ describe('family names', () => {
 });
 
 describe('starting a family group', () => {
+  it('keeps the three-step welcome while people use it', async () => {
+    const { cookie, gid } = await startGroup('welcome@example.com', 'Welcome', 'Wendy');
+    const r = await post(`/family/g/${gid}/invite`, { invite_name: 'Gran', invite_email: 'gran-welcome@example.com', role: 'member', setup: '1' }, cookie);
+    expect(r.headers.get('Location')).toBe(`/family/g/${gid}/people?setup=1&done=invited#step-invite`);
+    const t = await (await get(`/family/g/${gid}/people?setup=1&done=invited`, cookie)).text();
+    expect(t).toContain('Invitation sent.');
+    expect(t).toContain('Invited so far: Gran.');
+    expect(t).toContain('Done: go to our recipe book');
+    const a = await post(`/family/g/${gid}/area`, { area: 'TF1', miles: '15', setup: '1' }, cookie);
+    expect(a.headers.get('Location')).toBe(`/family/g/${gid}/people?setup=1&done=area#step-area`);
+    // A mistake shows the error on the welcome, not the full settings page.
+    const bad = await post(`/family/g/${gid}/area`, { area: 'ZZ99', miles: '15', setup: '1' }, cookie);
+    const bt = await bad.text();
+    expect(bt).toContain('Set your area for local deals');
+    expect(bt).not.toContain('Our categories');
+    // Without setup, the full Family page as before.
+    const full = await (await get(`/family/g/${gid}/people`, cookie)).text();
+    expect(full).toContain('Make it yours');
+    expect(full).toContain('Our categories');
+  });
   it('sends signed-out people to sign in, then to start a group', async () => {
     const r = await get('/family');
     expect(r.status).toBe(303);
@@ -78,9 +98,13 @@ describe('starting a family group', () => {
   it('creates the group with the starter as admin', async () => {
     const { cookie, gid } = await startGroup('dave@example.com');
     const t = await (await get(`/family/g/${gid}/people?done=started`, cookie)).text();
-    expect(t).toContain('Now invite your family');
+    // First visit: three steps only, not every setting.
     expect(t).toContain('Hartley Family Recipes is ready');
-    expect(t).toContain('Invite someone');
+    expect(t).toContain('Invite your family');
+    expect(t).toContain('Set your area for local deals');
+    expect(t).toContain('Add your first recipe');
+    expect(t).not.toContain('Our categories');
+    expect(t).not.toContain('Delete this family group');
     expect(t).toContain(`href="/family/g/${gid}">Done: go to our recipe book`);
     // Done leads to the family home, which links back to people and settings.
     const home = await (await get(`/family/g/${gid}`, cookie)).text();

@@ -623,6 +623,7 @@ export async function recipePage(request, env, user, groupId, recipeId, url) {
             </details>` : ''}
           </div>
           <h2>Method</h2>
+          ${r.serves ? html`<p class="scalenote" id="methodnote" hidden>Amounts in the method are for the original ${r.serves}. Use the ingredients list for your amounts.</p>` : ''}
           <ol>${steps.map((s) => isHead(s) ? html`<li class="head">${s.slice(2)}</li>` : html`<li><div><p>${s}</p></div></li>`)}</ol>
           ${r.source_url
             ? html`<p class="credit">This recipe was saved from <b>${r.source_name}</b>${r.author ? html` (by ${r.author})` : ''} for our family's own use. All credit to the original author.</p>`

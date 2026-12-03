@@ -60,7 +60,7 @@ export function page(env, { title, user, body, head = '', turnstile = false, sta
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   ${og ? ogTags(env, og) : ''}
   ${head}
-  ${turnstile ? raw('<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>') : ''}
+  ${turnstile ? raw('<script src="/turnstile-wait.js"></script><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>') : ''}
 </head>
 <body${bodyClass ? html` class="${bodyClass}"` : ''}>
   <a class="skip" href="#main">Skip to main content</a>
@@ -92,7 +92,7 @@ export function page(env, { title, user, body, head = '', turnstile = false, sta
   return new Response(doc.toString(), { status, headers: securityHeaders({ 'Content-Type': 'text/html; charset=utf-8', ...headers }) });
 }
 
-export const turnstileWidget = (env) => html`<div class="cf-turnstile" data-sitekey="${env.TURNSTILE_SITE_KEY}" data-theme="light"></div>
+export const turnstileWidget = (env) => html`<div class="cf-turnstile" data-sitekey="${env.TURNSTILE_SITE_KEY}" data-theme="light" data-callback="rpTurnstileOk" data-expired-callback="rpTurnstileWait" data-error-callback="rpTurnstileError"></div>
 <noscript><p class="error">Please turn on JavaScript for this form. It's only used for our anti-spam check. Or email hello@rootsandpantry.co.uk.</p></noscript>`;
 
 export function errorList(errors) {
