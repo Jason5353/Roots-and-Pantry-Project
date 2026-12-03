@@ -224,7 +224,7 @@ export async function moveUpBands(env, today = todayUK()) {
 
 async function groupByKey(env, key) {
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(key)) return null;
-  return env.DB.prepare('SELECT id, name FROM family_groups WHERE kids_key = ?').bind(key).first();
+  return env.DB.prepare('SELECT id, name FROM family_groups WHERE kids_key = ? AND paused_at IS NULL').bind(key).first();
 }
 
 function kidsPage(env, title, body, status = 200) {
