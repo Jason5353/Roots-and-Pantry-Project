@@ -269,3 +269,39 @@ table.stats .muted { color: var(--ink-soft) }
 .account .dl-list li { margin-bottom: 6px }
 /* Robot check still running (turnstile-wait.js): grey, not clickable, text stays readable. */
 .btn:disabled { background: #E6E8EE; border-color: #E6E8EE; color: var(--ink); cursor: wait; box-shadow: none }
+
+/* Admin → Families (3 Dec 2026) */
+.viewtabs { display: flex; gap: 8px; margin: 0 0 16px }
+.viewtabs a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border: 2px solid var(--ink); border-radius: 999px; font-weight: 700; text-decoration: none; color: var(--ink); background: #fff }
+.viewtabs a[aria-current] { background: var(--ink); color: #fff }
+.famsearch { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 16px 0 }
+.famsearch .field { margin: 0; flex: 1 1 240px }
+.famsearch .btn { min-height: 44px }
+.tablebox { overflow-x: auto }
+.famtable td { white-space: nowrap } .famtable td:first-child { white-space: normal; min-width: 200px }
+.muted { color: var(--ink-soft) }
+.tag-red { background: #FDECEA; color: var(--pepper-dark) } .tag-green { background: var(--basil-soft); color: #145234 } .tag-grey { background: #E4E6EC }
+.pager { display: flex; gap: 10px }
+.admingrid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start }
+.areagrid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start }
+@media (max-width: 900px) { .admingrid, .areagrid { grid-template-columns: 1fr } }
+.usebar { display: block; height: 12px; background: #E4E6EC; border-radius: 6px; overflow: hidden; margin: -6px 0 14px }
+.usebar > span { display: block; height: 100%; background: var(--basil) }
+ul.plain { list-style: none; padding: 0; margin: 0 0 12px } ul.plain li { padding: 6px 0; border-bottom: 1px solid var(--line) }
+details.pausebox { margin: 0 0 16px } details.pausebox summary { list-style: none; cursor: pointer }
+details.pausebox summary::-webkit-details-marker { display: none }
+details.pausebox > div { margin-top: 12px }
+.areatiles { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px }
+.areatiles a { display: flex; flex-direction: column; min-height: 88px; padding: 10px 12px; border-radius: 12px; text-decoration: none; color: var(--ink); border: 1px solid var(--line) }
+.areatiles a:hover { outline: 2px solid var(--ink) }
+.areatiles span { font-size: .85rem } .areatiles .fp { margin-top: auto; font-weight: 800; font-size: 1rem }
+.areatiles .a0 a { background: #fff } .areatiles .a1 a { background: #E3F1E8 } .areatiles .a2 a { background: #BFE0CB }
+.areatiles .a3 a { background: #8CC7A2 } .areatiles .a4 a { background: #1F7A4D; color: #fff }
+.areabars { list-style: none; padding: 0; margin: 0 } .areabars li { padding: 8px 0; border-bottom: 1px solid var(--line) }
+.areabars .bar { display: grid; grid-template-columns: 1fr 8.5em; align-items: center; gap: 8px; font-size: .9rem }
+.areabars .track { display: block }
+.areabars .bf, .areabars .bp { display: block; height: 10px; border-radius: 5px; min-width: 2px }
+.areabars .bf, .key.kf { background: var(--basil) } .areabars .bp, .key.kp { background: #2F5F9E }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle }
+.w0{width:0%} .w5{width:5%} .w10{width:10%} .w15{width:15%} .w20{width:20%} .w25{width:25%} .w30{width:30%} .w35{width:35%} .w40{width:40%} .w45{width:45%} .w50{width:50%} .w55{width:55%} .w60{width:60%} .w65{width:65%} .w70{width:70%} .w75{width:75%} .w80{width:80%} .w85{width:85%} .w90{width:90%} .w95{width:95%} .w100{width:100%}
+.areabars .w0 { width: 2px }

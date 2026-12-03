@@ -908,6 +908,11 @@ export async function routeFamily(request, env, user, url, path, method, form, n
     if (method === 'POST' && m[2] === 'decline') return postDecline(request, env, user, m[1]);
     return null;
   }
+  // Paused by Roots & Pantry staff (Admin → Families): members see why; they can still download their book, leave or delete it.
+  if ((m = path.match(new RegExp(`^/family/g/${ID}(/.*)?$`))) && !/^\/(download\.(html|json)|leave|delete)$/.test(m[2] || '')) {
+    const p = await env.DB.prepare('SELECT g.name, g.paused_reason FROM family_groups g JOIN family_members f ON f.group_id = g.id WHERE g.id = ? AND f.user_id = ? AND g.paused_at IS NOT NULL').bind(m[1], user.id).first();
+    if (p) return notice(env, user, `${bookTitle(p.name)} is paused`, html`<p>Roots &amp; Pantry has paused this family book for now, so it can't be used.</p><p><b>Why:</b> ${p.paused_reason}</p><p>Nothing has been deleted. The family's admins have had an email about it; reply to that email or write to hello@rootsandpantry.co.uk with any questions.</p><p><a href="/family/g/${m[1]}/download.html">Download our recipes</a></p>`, 403);
+  }
   if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
   if ((m = path.match(new RegExp(`^/family/g/${ID}/photos$`))) && method === 'GET') return photosPage(env, user, m[1], url);

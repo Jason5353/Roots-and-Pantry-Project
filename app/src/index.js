@@ -12,6 +12,7 @@ import { processFacebookQueue, facebookAdmin, postFacebookNow, postFacebookCance
 import { adminPage, importFailures } from './admin.js';
 import { tiles, emptyGlyphs, mapData, mapPage } from './map.js';
 import { routeFamily, familyOpen } from './family.js';
+import { familyList, familyAreas, familyAreasCsv, familyDetail, postFamilyEmail, postFamilyPause, postFamilyReinstate, postFamilyDelete } from './adminfamilies.js';
 import { accountPage, postDeleteAccount, deletedPage, myData, warnInactive, deleteInactive, INACTIVE_WARN_HOUR_UTC, INACTIVE_DELETE_HOUR_UTC } from './account.js';
 import { kidsPicker, kidsPin, postKidsPin, moveUpBands } from './children.js';
 import { home, getContact, postContact, getJoin, postJoin } from './pages.js';
@@ -178,6 +179,9 @@ async function routeAdmin(request, env, user, url, path, method, form) {
     case 'POST /admin/outreach/import': return postImport(request, env, user, form);
     case 'GET /admin/outreach/template.csv': return csvTemplate();
     case 'GET /admin/imports': return importFailures(request, env, user);
+    case 'GET /admin/families': return familyList(request, env, user, url);
+    case 'GET /admin/families/areas': return familyAreas(request, env, user);
+    case 'GET /admin/families/areas.csv': return familyAreasCsv(env);
     case 'GET /admin/facebook': return facebookAdmin(request, env, user, url, { adminPage, done: url.searchParams.get('done') || '' });
   }
   const id = '([A-Za-z0-9_-]{10,40})';
@@ -187,6 +191,15 @@ async function routeAdmin(request, env, user, url, path, method, form) {
   if ((m = path.match(new RegExp(`^/admin/deals/${id}/end$`))) && method === 'POST') return postEndDeal(request, env, user, m[1], form);
   if ((m = path.match(new RegExp(`^/admin/offers/${id}/end$`))) && method === 'POST') return postEndDeal(request, env, user, m[1], form, 'offers');
   if ((m = path.match(new RegExp(`^/admin/facebook/${id}/(now|cancel)$`))) && method === 'POST') return m[2] === 'now' ? postFacebookNow(request, env, user, m[1]) : postFacebookCancel(request, env, user, m[1]);
+  if ((m = path.match(new RegExp(`^/admin/families/${id}(?:/(email|pause|reinstate|delete))?$`)))) {
+    const [, fid, act = ''] = m;
+    if (method === 'GET' && act === '') return familyDetail(request, env, user, fid, url);
+    if (method === 'POST' && act === 'email') return postFamilyEmail(request, env, user, fid, form);
+    if (method === 'POST' && act === 'pause') return postFamilyPause(request, env, user, fid, form);
+    if (method === 'POST' && act === 'reinstate') return postFamilyReinstate(request, env, user, fid);
+    if (method === 'POST' && act === 'delete') return postFamilyDelete(request, env, user, fid, form);
+    return null;
+  }
   if ((m = path.match(new RegExp(`^/admin/messages/${id}$`))) && method === 'GET') return messageDetail(request, env, user, m[1]);
   if ((m = path.match(new RegExp(`^/admin/messages/${id}/status$`))) && method === 'POST') return postMessageStatus(request, env, user, m[1], form);
   if ((m = path.match(new RegExp(`^/admin/outreach/${id}(?:/(edit|contacted|stage|note|delete|letter))?$`)))) {

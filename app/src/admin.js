@@ -18,7 +18,7 @@ const MSG_LABEL = { new: 'New', answered: 'Answered', closed: 'Closed' };
 const redirect = (request, to) => Response.redirect(new URL(to, request.url), 303);
 
 const ROLE_LABEL = { owner: 'Owner', moderator: 'Moderator' };
-const SECTIONS = [['overview', '/admin', 'Overview'], ['producers', '/admin/producers', 'Producers'], ['outreach', '/admin/outreach', 'Outreach'], ['messages', '/admin/messages', 'Messages'], ['facebook', '/admin/facebook', 'Facebook'], ['imports', '/admin/imports', 'Recipe links']];
+const SECTIONS = [['overview', '/admin', 'Overview'], ['producers', '/admin/producers', 'Producers'], ['families', '/admin/families', 'Families'], ['outreach', '/admin/outreach', 'Outreach'], ['messages', '/admin/messages', 'Messages'], ['facebook', '/admin/facebook', 'Facebook'], ['imports', '/admin/imports', 'Recipe links']];
 const OWNER_SECTIONS = [['team', '/admin/team', 'Team'], ['audit', '/admin/audit', 'Audit log']];
 
 export const adminName = (u) => u.display_name || u.email;
