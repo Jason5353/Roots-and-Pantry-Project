@@ -57,7 +57,8 @@ textarea { resize: vertical }
 .check { display: flex; gap: 12px; align-items: flex-start }
 .check input { width: 28px; height: 28px; flex: none; margin: 2px 0 0; accent-color: var(--basil) }
 .check label { font-weight: 400 }
-.cf-turnstile { margin: 0 0 20px; min-height: 65px }
+.cf-turnstile { margin: 0 0 20px }
+.cf-turnstile:empty { margin: 0 }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden }
 .errors { border: 3px solid var(--error); border-radius: 14px; padding: 6px 20px; margin: 0 0 24px }
 .errors h2 { margin: 10px 0 4px; font-size: 1.2rem }

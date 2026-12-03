@@ -58,13 +58,17 @@ export function landingFor(env, user) {
 }
 
 function signinForm(env, { email = '', errors = [], next = '/producer' } = {}) {
+  // Coming from "Start your family book": say so, so new people don't think they need an account already.
+  const starting = env.FAMILY_SIGNUP_OPEN === 'true' && next === '/family/new';
   return page(env, {
-    title: 'Sign in',
+    title: starting ? 'Start your family book' : 'Sign in',
     turnstile: true,
     status: errors.length ? 400 : 200,
     body: html`<div class="narrow">
-      <h1>Sign in</h1>
-      <p class="sub">We'll email you a 6-digit code. No password needed.</p>
+      <h1>${starting ? 'Start your family book' : 'Sign in'}</h1>
+      ${starting
+        ? html`<p class="sub"><b>Step 1 of 2: your email.</b> We'll email you a 6-digit code to check it's you. No password needed. Then you'll name your family book and invite everyone.</p>`
+        : html`<p class="sub">We'll email you a 6-digit code. No password needed.</p>`}
       ${errorList(errors)}
       <form method="post" action="/signin" novalidate>
         <input type="hidden" name="next" value="${next}" />
@@ -72,7 +76,9 @@ function signinForm(env, { email = '', errors = [], next = '/producer' } = {}) {
         ${turnstileWidget(env)}
         <button class="btn btn-red" type="submit">Email me a code</button>
       </form>
-      <p class="note">${env.FAMILY_SIGNUP_OPEN === 'true'
+      <p class="note">${starting
+        ? html`Already have a family book? Use the same email and we'll take you to it.`
+        : env.FAMILY_SIGNUP_OPEN === 'true'
         ? 'New here? Sign in with your email first. Then you can start your family recipe book, or add your business if you\'re a producer.'
         : 'New producer? Sign in with your email first, then you can add your business.'}</p>
     </div>`,
@@ -154,7 +160,9 @@ export async function postCode(request, env, form) {
     await env.DB.prepare('UPDATE users SET last_login_at = ?, inactive_warned_at = NULL WHERE id = ?').bind(t, user.id).run();
   }
   await audit(env, user.id, 'signin', user.id);
-  return startSession(env, user.id, next === '/producer' ? landingFor(env, user) : next);
+  // "Start your family book" from someone who already has one: take them to it rather than starting another.
+  const dest = next === '/producer' ? landingFor(env, user) : next === '/family/new' && user.in_family ? '/family' : next;
+  return startSession(env, user.id, dest);
 }
 
 // New session for this user, then go to `location`. Also used by child sign-in (picture + PIN).

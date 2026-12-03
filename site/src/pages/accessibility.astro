@@ -8,7 +8,6 @@ import { site, mail, contact } from '../data/site.js';
     <p class="sub">We want everyone to be able to use Roots &amp; Pantry, whatever their age or ability.</p>
   </div>
   <div class="wrap prose">
-    <div class="callout"><p><b>Draft.</b> The site is still being built. This statement will be updated with full test results before launch.</p></div>
     <h2>Our standard</h2>
     <p>We are building this website and app to meet the <a href="https://www.w3.org/TR/WCAG22/">Web Content Accessibility Guidelines (WCAG) 2.2</a> at level AA.</p>
     <h2>What we do</h2>
@@ -19,14 +18,21 @@ import { site, mail, contact } from '../data/site.js';
       <li>Moving images stop if you've asked your device to reduce motion.</li>
       <li>Our videos have captions shown in the picture and a written transcript, and never play by themselves.</li>
       <li>We use plain English and short pages.</li>
-      <li>The app will have an easy mode: bigger text, less movement and simpler screens.</li>
+      <li>Photo strips that move have a pause button.</li>
+      <li>The producer map always has a list version with the same information.</li>
     </ul>
     <h2>How we test</h2>
-    <p>Every change is checked with automated accessibility tests, a keyboard-only run-through and a screen reader check before it goes live.</p>
+    <p>Every change is checked with automated accessibility tests on every page, at computer and phone sizes, before it goes live. New features also get a keyboard-only run-through.</p>
     <h2>Known problems</h2>
-    <p>None known yet. If you find one, please tell us.</p>
+    <ul>
+      <li>Our forms use Cloudflare's robot check. It usually works without you doing anything, but it is made by Cloudflare, not us. If it stops you, please email us.</li>
+      <li>The map can be hard to use with a keyboard or screen reader. Use the list of producers instead: it has the same information.</li>
+    </ul>
+    <p>If you find another problem, please tell us.</p>
+    <h2>What's next</h2>
+    <p>We're planning an easy mode: bigger text, less movement and simpler screens.</p>
     <h2>Tell us about a problem</h2>
     <p>If something doesn't work for you, or you need information in a different format, <a href={contact('Accessibility')}>tell us using our contact form</a> or email <b>{site.email}</b>. We aim to reply within 5 working days.</p>
-    <p class="note">Statement prepared November 2026.</p>
+    <p class="note">Statement prepared November 2026. Last updated 3 December 2026.</p>
   </div>
 </Layout>

@@ -20,17 +20,18 @@ export function home(env, user) {
       <h1>Welcome to Roots &amp; Pantry</h1>
       <div class="cards">
         <section class="panel">
-          <h2>Local food producers</h2>
-          <p>List your business and a deal for free. Families near you will see it beside matching recipes.</p>
-          <a class="btn btn-green" href="${user ? '/producer' : '/signin?next=/producer'}">${user ? 'Go to my listing' : 'List my business'}</a>
-        </section>
-        <section class="panel">
           <h2>Families</h2>
           ${env.FAMILY_SIGNUP_OPEN === 'true'
             ? html`<p>Start your family's free, private recipe book, then invite everyone by email.</p>
-              <a class="btn btn-red" href="${user ? '/family' : '/signin?next=/family'}">${user?.in_family ? 'Go to my family' : 'Start our recipe book'}</a>`
+              <a class="btn btn-red" href="${user ? (user.in_family ? '/family' : '/family/new') : '/signin?next=/family/new'}">${user?.in_family ? 'Go to my family' : 'Start your family book'}</a>
+              <a class="btn btn-ghost" href="https://roots-and-pantry-demo.pages.dev/">Try the demo</a>`
             : html`<p>Family sign-up opens soon. In the meantime, try the demo.</p>
               <a class="btn btn-ghost" href="https://roots-and-pantry-demo.pages.dev/">Try the demo</a>`}
+        </section>
+        <section class="panel">
+          <h2>Local food producers</h2>
+          <p>List your business and a deal for free. Families near you will see it beside matching recipes.</p>
+          <a class="btn btn-green" href="${user ? '/producer' : '/signin?next=/producer'}">${user ? 'Go to my listing' : 'List my business'}</a>
         </section>
       </div>
       <p class="note">Questions? <a href="/contact">Contact us</a>.</p>

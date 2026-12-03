@@ -94,12 +94,21 @@ function searchForms(env, { near = '', miles = DEFAULT_MILES, county = '', error
   </div>`;
 }
 
-// Christmas page link, shown in November and December only.
-const christmasLink = (today = todayUK()) => (['11', '12'].includes(today.slice(5, 7)) ? html`<p class="callout"><b>Christmas:</b> <a href="/producers/christmas">See Christmas orders and gifts from local producers</a>.</p>` : '');
+// Christmas page link: November and December only, and only once an approved producer has a live Christmas offer or deal.
+export async function hasChristmasOffers(env, today = todayUK()) {
+  if (!['11', '12'].includes(today.slice(5, 7))) return false;
+  const row = await env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM offers o JOIN producers p ON p.id = o.producer_id WHERE p.status = 'approved' AND o.status = 'active' AND o.christmas = 1 AND o.starts_on <= ?1 AND o.ends_on >= ?1)
+    + (SELECT COUNT(*) FROM deals d JOIN producers p ON p.id = d.producer_id WHERE p.status = 'approved' AND d.status = 'active' AND d.christmas = 1 AND d.starts_on <= ?1 AND d.ends_on >= ?1) AS n`).bind(today).first();
+  return (row?.n || 0) > 0;
+}
+const christmasLink = (show) => (show ? html`<p class="callout"><b>Christmas:</b> <a href="/producers/christmas">See Christmas orders and gifts from local producers</a>.</p>` : '');
+const startingOut = (env) => html`<p>We're just getting started in Shropshire, so no producers have joined near you yet. Deals will appear here as they do.</p>${nominate(env)}`;
 
 const nominate = (env) => html`<p>Know a great local food or drink producer? <a href="/contact?topic=${encodeURIComponent('Nominate a producer')}">Nominate them</a> and we'll get in touch.</p>`;
 
-function directoryPage(env, user, { title = 'Local producers', status = 200, body }) {
+async function directoryPage(env, user, { title = 'Local producers', status = 200, body }) {
+  const xmas = await hasChristmasOffers(env);
   return page(env, {
     title,
     user,
@@ -108,7 +117,7 @@ function directoryPage(env, user, { title = 'Local producers', status = 200, bod
     body: html`<div class="dir">
       <h1>Local food producers</h1>
       <p class="sub">Independent farms, bakers, makers and shops with deals for Roots &amp; Pantry families.</p>
-      ${christmasLink()}
+      ${christmasLink(xmas)}
       ${body}
       <p class="note">Distances are measured between the middle of each postcode district, so they're approximate.</p>
     </div>`,
@@ -140,7 +149,7 @@ export async function directory(request, env, user, url) {
         <section aria-labelledby="near-h">
           <h2 id="near-h">${nearby.length} ${nearby.length === 1 ? 'producer' : 'producers'} within ${miles} miles of ${place}</h2>
           <p><a class="btn btn-ghost btn-sm" href="/producers/map?near=${here.outcode}&amp;miles=${miles}">Show on a map</a></p>
-          ${nearby.length ? html`<ul class="pcards">${nearby.map((p) => card(p, { miles: p.miles }))}</ul>` : html`<p>None yet.${miles < 50 ? ' Try a bigger distance.' : ''}</p>${nominate(env)}`}
+          ${nearby.length ? html`<ul class="pcards">${nearby.map((p) => card(p, { miles: p.miles }))}</ul>` : (all.length ? html`<p>None yet.${miles < 50 ? ' Try a bigger distance.' : ''}</p>${nominate(env)}` : startingOut(env))}
         </section>
         ${delivers.length ? html`<section aria-labelledby="del-h">
           <h2 id="del-h">Further away, but they deliver to you</h2>
