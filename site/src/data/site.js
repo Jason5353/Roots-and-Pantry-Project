@@ -6,6 +6,9 @@ export const site = {
   demoProducers: 'https://roots-and-pantry-demo.pages.dev/producers/',
   company: 'BMS Cyber Defence Ltd',
   companyNumber: '14975379',
+  // ICO data protection register entry (renew by 28 Nov 2027).
+  icoNumber: 'ZC315489',
+  icoUrl: 'https://ico.org.uk/ESDWebPages/Entry/ZC315489',
   companyUrl: 'https://bmscyberdefence.co.uk/',
   // Facebook page (plain link only, no embeds). Swap for facebook.com/rootsandpantry once the username is set.
   facebook: 'https://www.facebook.com/profile.php?id=61596356653557',

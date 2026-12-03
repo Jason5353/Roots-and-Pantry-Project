@@ -20,6 +20,7 @@ const updated = '29 November 2026';
         <tr><th scope="row">Company</th><td>{site.company}</td></tr>
         <tr><th scope="row">Registered in</th><td>England and Wales</td></tr>
         <tr><th scope="row">Company number</th><td>{site.companyNumber}</td></tr>
+        <tr><th scope="row">ICO registration</th><td><a href={site.icoUrl}>{site.icoNumber}</a></td></tr>
         <tr><th scope="row">Address</th><td>{site.address}</td></tr>
         <tr><th scope="row">Email</th><td><a href={`mailto:${site.email}`}>{site.email}</a></td></tr>
         <tr><th scope="row">Phone</th><td><a href={site.phoneHref}>{site.phone}</a></td></tr>
