@@ -224,3 +224,4 @@ footer.site a { color: var(--ink) }
 .fhint { margin: 0 0 6px; color: var(--ink-soft); font-size: .95rem }
 .finder input, .finder select { width: 100%; min-height: 48px; font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 14px }
 .finder .btn { justify-self: start }
+.logo img.mark { display: block; background: none; border-radius: 11px }

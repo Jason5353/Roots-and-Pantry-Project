@@ -18,7 +18,7 @@ const MSG_LABEL = { new: 'New', answered: 'Answered', closed: 'Closed' };
 const redirect = (request, to) => Response.redirect(new URL(to, request.url), 303);
 
 const ROLE_LABEL = { owner: 'Owner', moderator: 'Moderator' };
-const SECTIONS = [['overview', '/admin', 'Overview'], ['producers', '/admin/producers', 'Producers'], ['outreach', '/admin/outreach', 'Outreach'], ['messages', '/admin/messages', 'Messages'], ['facebook', '/admin/facebook', 'Facebook']];
+const SECTIONS = [['overview', '/admin', 'Overview'], ['producers', '/admin/producers', 'Producers'], ['outreach', '/admin/outreach', 'Outreach'], ['messages', '/admin/messages', 'Messages'], ['facebook', '/admin/facebook', 'Facebook'], ['imports', '/admin/imports', 'Recipe links']];
 const OWNER_SECTIONS = [['team', '/admin/team', 'Team'], ['audit', '/admin/audit', 'Audit log']];
 
 export const adminName = (u) => u.display_name || u.email;
@@ -99,6 +99,7 @@ export async function postConfirmSend(request, env, user, form) {
   await sendEmail(env, {
     to: user.email,
     subject: `Your Roots & Pantry admin code: ${code}`,
+    plain: true,
     text: `Your Roots & Pantry admin code is: ${code}\n\nIt works for ${CODE_MINUTES_VALID} minutes. Type it into the admin page.\n\nIf you didn't ask for this, someone may be using your session. Sign out everywhere by emailing hello@rootsandpantry.co.uk.\n\nRoots & Pantry`,
   });
   await audit(env, user.id, 'admin.code_sent', user.id);
@@ -132,6 +133,10 @@ export async function overview(request, env, user) {
        WHERE p.status = 'approved' AND d.status = 'active' AND d.ends_on >= ? AND d.ends_on <= date(?, '+7 days')`, today, today),
     q("SELECT COUNT(*) AS n FROM messages WHERE status = 'new'"),
   ]);
+  // Counts only: admins never see family recipes, names or photos.
+  const families = await q(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE EXISTS (
+      SELECT 1 FROM family_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = g.id AND u.last_login_at > ?)) AS active
+    FROM family_groups g`, Math.floor(Date.now() / 1000) - 30 * 86400);
   const followUps = await q("SELECT COUNT(*) AS n FROM outreach WHERE stage = 'contacted' AND follow_up_on <= ?", today);
   const pending = await env.DB.prepare("SELECT p.id, p.business_name, p.county, p.created_at FROM producers p WHERE p.status = 'pending' ORDER BY p.created_at LIMIT 20").all().then((r) => r.results);
   const backup = await latestBackup(env).catch(() => null);
@@ -147,7 +152,7 @@ export async function overview(request, env, user) {
         ${stat(liveDeals.n, 'live deals', '/admin/producers?status=approved')}
         ${stat(endingSoon.n, 'deals ending in the next 7 days', '/admin/producers?status=approved')}
       </ul>
-      <p class="note">Active family groups will show here once families open (stage 2).</p>
+      <p class="note" id="family-stats">Family groups: ${families.active} active (someone signed in within 30 days) of ${families.total}. Target: 50 active at 3 months after families open.</p>
       <h2>To do</h2>
       <ul class="stats">
         ${stat(byStatus.pending || 0, 'producers waiting for approval', '/admin/producers?status=pending')}
@@ -506,3 +511,21 @@ export async function auditLog(request, env, user, url) {
   });
 }
 
+
+// ---------- recipe links the importer couldn't read ----------
+// Only the link and the problem are kept (no family or person), for 90 days.
+export async function importFailures(request, env, user) {
+  const rows = await env.DB.prepare(
+    `SELECT host, problem, COUNT(*) AS n, MAX(created_at) AS last, (SELECT url FROM import_failures x WHERE x.host = f.host ORDER BY created_at DESC LIMIT 1) AS url
+     FROM import_failures f GROUP BY host, problem ORDER BY n DESC, last DESC LIMIT 100`,
+  ).all().then((r) => r.results);
+  return adminPage(env, user, {
+    title: 'Recipe links', section: 'imports',
+    body: html`<h1>Recipe links we couldn't read</h1>
+      <p class="sub">Sites families tried to add recipes from, where the importer failed. The most common first: these are the ones to teach the importer next. Kept for 90 days. No family or person is recorded.</p>
+      ${rows.length ? html`<ul class="rows">${rows.map((r) => html`<li>
+        <p class="row-title"><b>${r.host}</b> <span class="tag">${r.n} ${r.n === 1 ? 'time' : 'times'}</span></p>
+        <p class="row-meta">${r.problem} · last ${fmtTime(r.last)} · <a href="${r.url}" rel="noopener noreferrer" target="_blank">latest link<span class="sr-only"> for ${r.host} (opens in a new tab)</span></a></p>
+      </li>`)}</ul>` : html`<p>Nothing yet. Every link has worked so far.</p>`}`,
+  });
+}

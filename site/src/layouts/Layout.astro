@@ -36,14 +36,15 @@ const year = new Date().getFullYear();
   <meta property="og:type" content="website" />
   <meta property="og:url" content={canonical} />
   <meta property="og:image" content={new URL('/img/og.jpg', Astro.site)} />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 </head>
 <body>
   <a class="skip" href="#main">Skip to main content</a>
   <header class="site">
     <div class="wrap">
       <a href="/" class="logo">
-        <span class="mark" aria-hidden="true">R&amp;P</span>
+        <img class="mark" src="/logo-mark.png" alt="" width="40" height="40" />
         <span class="word">Roots <span class="amp">&amp;</span> Pantry</span>
       </a>
       <nav class="main" aria-label="Main">

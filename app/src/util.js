@@ -59,7 +59,19 @@ export function getCookie(request, name) {
 }
 
 export const normEmail = (e) => String(e || '').trim().toLowerCase();
-export const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+// name@domain.tld: no spaces, no dot at either end of the name or next to another dot,
+// domain parts of letters, digits and hyphens (not at either end), ending in a 2+ letter part.
+export const validEmail = (e) => {
+  if (typeof e !== 'string' || e.length > 254) return false;
+  const m = /^([^\s@]+)@([^\s@]+)$/.exec(e);
+  if (!m) return false;
+  const [, local, domain] = m;
+  if (local.length > 64 || !/^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/.test(local)) return false;
+  const parts = domain.split('.');
+  if (parts.length < 2) return false;
+  if (!parts.every((x) => /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(x))) return false;
+  return /^([A-Za-z]{2,}|xn--[A-Za-z0-9-]+)$/.test(parts.at(-1));
+};
 export const clean = (v, max = 200) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
 
 export function validUrl(v) {

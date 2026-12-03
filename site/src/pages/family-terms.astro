@@ -1,0 +1,91 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { site, contact } from '../data/site.js';
+// Keep in step with FAMILY_TERMS_VERSION in app/src/family.js. People agree to this version when they start or join a family.
+const version = '2026-11-v1';
+const updated = '29 November 2026';
+---
+<Layout title="Family terms" description="The rules for using the Roots & Pantry family recipe book.">
+  <div class="wrap pagehead">
+    <h1>Family terms</h1>
+    <p class="sub">The rules for using the Roots &amp; Pantry family recipe book. Version {version}, last updated {updated}.</p>
+  </div>
+  <div class="wrap prose">
+    <div class="callout">
+      <p><b>In short:</b> it's free. Your family's book is private to your family. Only add things you're allowed to share, and be kind. Recipes saved from websites are for your family's own use, with credit to where they came from. Always check labels for allergens. Grown-ups look after children's accounts. You can leave or delete your family's book at any time.</p>
+    </div>
+    {!site.familyOpen && <p><b>The family app is being tested and isn't open to the public yet.</b> These terms will apply when it opens.</p>}
+
+    <h2 id="about">1. About these terms</h2>
+    <p>These terms are an agreement between you and {site.company}, which runs Roots &amp; Pantry ("we", "us"). You agree to them when you start a family recipe book or join one. Our <a href="/privacy-and-terms/">privacy notice</a> explains how we use your information.</p>
+
+    <h2 id="who">2. Who can use it</h2>
+    <ul>
+      <li>You must be 18 or over to start a family, or to join one with your email address.</li>
+      <li>Children use a child account set up by a parent or carer in the family (see section 7).</li>
+      <li>Roots &amp; Pantry is for people in the UK.</li>
+    </ul>
+
+    <h2 id="free">3. Free, with fair use</h2>
+    <p>The family recipe book is free, and we won't take away anything that's free. To keep it free for everyone, each family can hold up to 250 recipes and up to 30 people, including invitations. If you need more, <a href={contact('Something else')}>talk to us</a>.</p>
+
+    <h2 id="admins">4. Your family and its admins</h2>
+    <ul>
+      <li>The person who starts a family is its first admin. Admins can invite and remove people, make other people admins, change the family's settings, and delete the whole family book.</li>
+      <li>Everyone in the family can see everything in the family's book, except each person's favourites.</li>
+      <li>You can add recipes, edit and delete your own, and use the shopping list. Admins can edit or delete any recipe.</li>
+      <li>Only invite people you know and who'd want to join. Each invitation is one email to them.</li>
+    </ul>
+
+    <h2 id="content">5. What you add</h2>
+    <ul>
+      <li>Only add recipes, notes and photos you're allowed to share. Don't upload photos of other people without their permission, or of other people's children.</li>
+      <li>Recipes saved from websites are copied for your family's own private use, with a link and credit to the website. Don't use Roots &amp; Pantry to republish other people's recipes.</li>
+      <li>You keep any rights you have in what you add. You let us store it and show it to your family so we can run the service.</li>
+      <li>Don't add anything illegal, hateful, threatening or sexual, or anything that bullies or harasses anyone.</li>
+      <li>Don't try to break, overload or get round the security of the service, or use it to send spam.</li>
+    </ul>
+
+    <h2 id="food">6. Food safety and allergens</h2>
+    <p>Recipes are added by families and copied from websites. We don't check them. Cooking times, allergens and ingredients can be wrong. <b>Always check labels and packaging for allergens</b>, cook food thoroughly, and take care with children in the kitchen. Scaling a recipe up or down changes the amounts, but not cooking times or tin sizes.</p>
+
+    <h2 id="children">7. Children</h2>
+    <ul>
+      <li>A grown-up in the family can add a child account. By adding one, you confirm you're the child's parent or carer, or have their parent's or carer's permission.</li>
+      <li>You're responsible for how the child uses Roots &amp; Pantry, and for keeping the child's PIN and the family's child sign-in link safe. If the link gets shared outside the family, an admin can make a new one.</li>
+      <li>Children under 13 don't see any deals. Nobody under 18 sees deals on alcohol.</li>
+      <li>Children can add recipes and edit their own. They can't delete things, invite people or change settings.</li>
+    </ul>
+
+    <h2 id="deals">8. Local deals</h2>
+    <ul>
+      <li>Deals and offers come from independent producers. The producer is responsible for their deal, their products and the sale. You buy from them, not from us.</li>
+      <li>Discount codes are for your family's own use. Please don't post them publicly.</li>
+      <li>We check producers when they join and remove deals that break our <a href="/producer-terms/">producer terms</a>, but we can't promise a deal will always be available or will work. If one doesn't, <a href={contact('Report a problem')}>tell us</a>.</li>
+    </ul>
+
+    <h2 id="report">9. Reporting a problem</h2>
+    <p>If you see something on Roots &amp; Pantry that breaks these terms, or that you think is illegal or harmful, <a href={contact('Report a problem')}>report it</a> or email <a href={`mailto:${site.email}`}>{site.email}</a>. We aim to reply within 5 working days, and to deal with anything illegal or a copyright complaint within 48 hours.</p>
+
+    <h2 id="ending">10. Leaving, and when we can stop your access</h2>
+    <ul>
+      <li>You can leave a family at any time, unless you're its only admin and others are still in it. Make someone else an admin first.</li>
+      <li>An admin can delete the family's book at any time. Everything in it is deleted straight away, apart from backup copies, which are deleted within 30 days.</li>
+      <li>You can download your family's recipes, or delete your own account, at any time from <b>Your account</b>. If you're a family's only grown-up, deleting your account deletes its book too.</li>
+      <li>If you don't sign in for 2 years, we'll email you, then delete your account 30 days later unless you sign in.</li>
+      <li>We can remove content, or suspend or close an account or family, if these terms are broken, to protect other people, or if the law requires it. Where we can, we'll tell you why and let you put things right first.</li>
+    </ul>
+
+    <h2 id="service">11. The service</h2>
+    <p>We work hard to keep Roots &amp; Pantry running and your family's book safe, with backups every night. But we can't promise it will always be available or free of mistakes, and we may change or improve features. If we ever close the service, we'll give you at least 60 days' notice and a way to download your recipes.</p>
+
+    <h2 id="liability">12. Our responsibility to you</h2>
+    <p>Nothing in these terms limits our responsibility where the law doesn't allow us to, including for death or personal injury caused by our negligence. Otherwise, because the service is free, we aren't responsible for losses that weren't foreseeable, for business losses, or for deals and products sold by producers.</p>
+
+    <h2 id="changes">13. Changes to these terms</h2>
+    <p>If we change these terms, we'll update the version and date at the top, and tell family admins about any important change before it takes effect.</p>
+
+    <h2 id="law">14. The law</h2>
+    <p>These terms are governed by the law of England and Wales. If you live elsewhere in the UK, you can also bring a claim in your local courts.</p>
+  </div>
+</Layout>

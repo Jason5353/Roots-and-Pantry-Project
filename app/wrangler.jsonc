@@ -22,13 +22,15 @@
     "OWNER_EMAIL": "hello@rootsandpantry.co.uk",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGBL884bbg2kowkP",
     "PRODUCER_SIGNUP_OPEN": "true",
+    "FAMILY_SIGNUP_OPEN": "false",
     "ENV_LABEL": "",
     "FB_AUTOPOST": "on",
     "FB_PAGE_ID": "1495690693621331"
   },
   "r2_buckets": [
     { "binding": "TILES", "bucket_name": "rp-tiles", "jurisdiction": "eu" },
-    { "binding": "BACKUPS", "bucket_name": "rp-backups", "jurisdiction": "eu" }
+    { "binding": "BACKUPS", "bucket_name": "rp-backups", "jurisdiction": "eu" },
+    { "binding": "PHOTOS", "bucket_name": "rp-photos", "jurisdiction": "eu" }
   ],
   "d1_databases": [
     { "binding": "DB", "database_name": "rp-app", "database_id": "a6f83336-a185-49a9-a128-5ab2efa37460", "migrations_dir": "migrations" }
@@ -47,13 +49,15 @@
         "OWNER_EMAIL": "hello@rootsandpantry.co.uk",
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGBL884bbg2kowkP",
         "PRODUCER_SIGNUP_OPEN": "true",
+        "FAMILY_SIGNUP_OPEN": "true",
         "ENV_LABEL": "TEST",
         "FB_AUTOPOST": "off",
         "FB_PAGE_ID": "1495690693621331"
       },
       "r2_buckets": [
         { "binding": "TILES", "bucket_name": "rp-tiles", "jurisdiction": "eu" },
-        { "binding": "BACKUPS", "bucket_name": "rp-backups-test", "jurisdiction": "eu" }
+        { "binding": "BACKUPS", "bucket_name": "rp-backups-test", "jurisdiction": "eu" },
+        { "binding": "PHOTOS", "bucket_name": "rp-photos-test", "jurisdiction": "eu" }
       ],
       "d1_databases": [
         { "binding": "DB", "database_name": "rp-app-test", "database_id": "b5d8ac37-fc15-43d8-95b1-06ea2de71389", "migrations_dir": "migrations" }

@@ -46,7 +46,7 @@ export function ogTags(env, { title, description = '', path = '/', image = 'prod
   <meta property="og:image:alt" content="${image === 'christmas' ? 'Roots & Pantry: Christmas from local producers' : 'Roots & Pantry: independent local food producers and their offers'}" />`;
 }
 
-export function page(env, { title, user, body, head = '', turnstile = false, status = 200, headers = {}, bodyClass = '', topbar = '', og = null }) {
+export function page(env, { title, user, body, head = '', turnstile = false, status = 200, headers = {}, bodyClass = '', topbar = '', og = null, header = null, footer = null, after = '' }) {
   const label = env.ENV_LABEL ? html`<aside class="envbar" aria-label="Test copy">${env.ENV_LABEL} copy · data here is for testing only</aside>` : '';
   const doc = html`<!doctype html>
 <html lang="en-GB">
@@ -56,7 +56,8 @@ export function page(env, { title, user, body, head = '', turnstile = false, sta
   <meta name="robots" content="noindex, nofollow" />
   <title>${title ? `${title} | ` : ''}Roots &amp; Pantry</title>
   <link rel="stylesheet" href="/app.css" />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   ${og ? ogTags(env, og) : ''}
   ${head}
   ${turnstile ? raw('<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>') : ''}
@@ -64,27 +65,28 @@ export function page(env, { title, user, body, head = '', turnstile = false, sta
 <body${bodyClass ? html` class="${bodyClass}"` : ''}>
   <a class="skip" href="#main">Skip to main content</a>
   ${label}
-  <header class="site">
+  ${header || html`<header class="site">
     <div class="wrap">
-      <a href="${env.SITE_URL}" class="logo"><span class="mark" aria-hidden="true">R&amp;P</span><span class="word">Roots <span class="amp">&amp;</span> Pantry</span></a>
+      <a href="${env.SITE_URL}" class="logo"><img class="mark" src="/logo-mark.png" alt="" width="40" height="40" /><span class="word">Roots <span class="amp">&amp;</span> Pantry</span></a>
       <nav class="main" aria-label="Account">
         <a href="/producers">Producers</a>
         <a href="/contact">Contact</a>
         ${user
-          ? html`${user.role === 'owner' || user.role === 'moderator' ? html`<a href="/admin">Admin</a>` : ''}<a href="/producer">My listing</a><form method="post" action="/signout" class="inline"><button class="linkbtn" type="submit">Sign out</button></form>`
+          ? html`${user.role === 'owner' || user.role === 'moderator' ? html`<a href="/admin">Admin</a>` : ''}${env.FAMILY_SIGNUP_OPEN === 'true' ? html`<a href="/family">My family</a>` : ''}${user.is_producer || env.FAMILY_SIGNUP_OPEN !== 'true' ? html`<a href="/producer">My listing</a>` : ''}${env.FAMILY_SIGNUP_OPEN === 'true' && user.role !== 'child' ? html`<a href="/account">Account</a>` : ''}<form method="post" action="/signout" class="inline"><button class="linkbtn" type="submit">Sign out</button></form>`
           : html`<a href="/signin">Sign in</a>`}
       </nav>
     </div>
-  </header>
+  </header>`}
   ${topbar}
   <main id="main" tabindex="-1" class="wrap">
     ${body}
   </main>
-  <footer class="site">
+  ${footer || html`<footer class="site">
     <div class="wrap">
       <p>Roots &amp; Pantry is a trading name of BMS Cyber Defence Ltd, company number 14975379. <a href="${env.SITE_URL}/privacy-and-terms/">Privacy &amp; terms</a> · <a href="${env.SITE_URL}/accessibility/">Accessibility</a> · <a href="https://www.facebook.com/profile.php?id=61596356653557" rel="noopener">Facebook</a></p>
     </div>
-  </footer>
+  </footer>`}
+  ${after}
 </body>
 </html>`;
   return new Response(doc.toString(), { status, headers: securityHeaders({ 'Content-Type': 'text/html; charset=utf-8', ...headers }) });

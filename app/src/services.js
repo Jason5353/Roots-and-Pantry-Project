@@ -1,6 +1,6 @@
 // Outbound services: Turnstile, Brevo email, rate limits, audit log.
 import { now } from './util.js';
-import { emailHtml as _emailHtml } from './emailtext.js';
+import { brandedEmail, textToHtml, COMPANY } from './emailtext.js';
 
 const isDev = (env) => env.DEV === 'true';
 
@@ -20,11 +20,10 @@ export async function verifyTurnstile(env, token, ip) {
   }
 }
 
-// Plain text by default; pass html: true for an HTML part (company line in small text), or an HTML string.
-// Sign-in code emails stay plain text only.
-const emailHtmlFrom = (text) => _emailHtml(text);
-// Plain-text email only (no HTML, no links needed). Returns true if accepted by Brevo.
-export async function sendEmail(env, { to, subject, text, replyTo, html = null }) {
+// Every email gets an HTML part with the branded footer (brandedEmail), built from the text unless an
+// HTML string is passed. Sign-in and admin code emails pass plain: true and stay plain text with no links.
+export async function sendEmail(env, { to, subject, text, replyTo, html = null, plain = false }) {
+  if (!plain && !text.includes(COMPANY)) text = `${text}\n\n${COMPANY}`;
   if (isDev(env)) {
     await env.DB.prepare('INSERT INTO dev_outbox (to_email, subject, body, reply_to, created_at) VALUES (?, ?, ?, ?, ?)')
       .bind(to, subject, text, replyTo || null, now()).run();
@@ -36,7 +35,7 @@ export async function sendEmail(env, { to, subject, text, replyTo, html = null }
     subject,
     textContent: text,
   };
-  if (html) payload.htmlContent = typeof html === 'string' ? html : emailHtmlFrom(text);
+  if (!plain) payload.htmlContent = typeof html === 'string' ? html : brandedEmail(env.APP_URL || 'https://app.rootsandpantry.co.uk', textToHtml(text));
   if (replyTo) payload.replyTo = { email: replyTo };
   try {
     const r = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -84,6 +83,13 @@ export async function cleanUp(env) {
     env.DB.prepare('DELETE FROM dev_outbox WHERE created_at < ?').bind(t - 7 * day),
     // Outreach: delete 12 months after the last update. "Not interested" stays so we never contact them again.
     env.DB.prepare("DELETE FROM outreach WHERE stage != 'not_interested' AND updated_at < ?").bind(t - 365 * day),
+    // Family invitations: 30 days after they were used, cancelled or ran out.
+    env.DB.prepare('DELETE FROM family_invites WHERE COALESCE(accepted_at, revoked_at, expires_at) < ?').bind(t - 30 * day),
+    // Links the recipe importer couldn't read: 90 days (no person or family stored).
+    env.DB.prepare('DELETE FROM import_failures WHERE created_at < ?').bind(t - 90 * day),
+    env.DB.prepare('DELETE FROM deal_stats WHERE day < ?').bind(new Date((t - 730 * day) * 1000).toISOString().slice(0, 10)),
+    // Shopping list: ticked items go after 30 days.
+    env.DB.prepare('DELETE FROM list_items WHERE done = 1 AND updated_at < ?').bind(t - 30 * day),
   ]);
   return r.reduce((n, x) => n + (x.meta?.changes || 0), 0);
 }
