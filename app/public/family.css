@@ -555,3 +555,30 @@ details.pact > summary.btn { gap: 6px }
 /* Home collage: the four photos take turns changing (family-collage.js), with a pause button under them. */
 .collagewrap { position: relative }
 .collagepause { display: block; margin: 8px 0 0 auto; position: relative; z-index: 3 }
+/* Family page (3 Dec, Jason): photos summary row, folding settings bars, quieter download/leave boxes. */
+.photosum { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line) }
+.photosum-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap }
+.photosum-head .label { margin: 0 }
+.photorow { list-style: none; padding: 0; margin: 12px 0 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
+.photorow .snap { width: 100%; padding: 5px 5px 26px }
+.photorow .snap img { aspect-ratio: 4/3; height: auto }
+.photorow .snap figcaption { font-size: 15px; bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 10px) }
+.photorow li:nth-child(odd) .snap { transform: rotate(-1.5deg) } .photorow li:nth-child(even) .snap { transform: rotate(1.5deg) }
+.photomore { display: grid; place-items: center; height: 100%; min-height: 80px; border: 2px dashed var(--ink-soft); border-radius: 8px; font-weight: 700; text-decoration: none; color: var(--ink) }
+.btnrow { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 }
+.fold { border: 2px solid var(--ink); border-radius: 18px; background: #fff; margin: 0 0 16px }
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 14px 20px; min-height: 44px; flex-wrap: wrap }
+.fold > summary::-webkit-details-marker { display: none }
+.fold .ft { font-weight: 800; font-size: 18px }
+.fold .fs { color: var(--ink-soft); display: inline-flex; align-items: center; gap: 8px; min-width: 0 }
+.fold .fc { margin-left: auto; font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 3px }
+.fold .fc::after { content: " ▾" } .fold[open] .fc::after { content: " ▴" }
+.fold .foldbody { padding: 0 20px 20px }
+.swdot { width: 16px; height: 16px; border-radius: 50%; display: inline-block }
+.panel.quiet { border-color: var(--line) }
+.panel.quiet h2 { font-size: 18px }
+.uploadbox.wide { max-width: 640px; margin: 0 0 28px }
+.coverpick.big { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 22px }
+.famcol .fold { margin: 0 }
+.famcol { gap: 20px }
+@media (max-width: 900px) { .famgrid > .famcol:last-child { order: -1 } }

@@ -8,7 +8,7 @@ import { COMPANY, HOW_IT_WORKS, esc, brandedEmail } from './emailtext.js';
 import { howItWorksFilm } from './howvideo.js';
 import { familyDownload } from './account.js';
 import { isChild, isUnder13, pictureOf, BANDS, childrenOf, childChangeDetails, childMeta, addChildDetails, kidsLinkBox, kidsKeyFor, postAddChild, postUpdateChild, postRemoveChild, postNewKidsLink, deleteGroupChildren, welcomeBody, postWelcome, tellBox, postTellGrownup } from './children.js';
-import { facesFor, colourClass, catsOf, categoriesPanel, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
+import { facesFor, colourClass, catsOf, categoriesPanel, categoriesSummary, colourForm, colourName, photosPageBody, bookPanel, homePhotos, homePhotoUrl, memberPhotoUrl, canChangePhoto, photoForm, postMemberPhoto, memberPhoto, dropMemberPhoto, postHomePhotos, postHomePhotoAction, homePhoto, postColour, postCategory } from './familylook.js';
 import { homeDeals, postDealStat, goToShop, goToOffer } from './localdeals.js';
 import { dealsPage, tillPage, familyArea, areaSettings, saveArea } from './localdeals.js';
 import { listPage, postAddItem, postItemAction, postClear, postRecipeToList, listCount } from './list.js';
@@ -237,6 +237,7 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
   const title = bookTitle(me.name);
   const base = `/family/g/${groupId}`;
   // First visit after starting a family (and the forms on it): a short three-step welcome instead of every setting.
+  const justDid = url?.searchParams.get('done');
   const setup = !child && me.role === 'admin' && (setupOpt || url?.searchParams.get('done') === 'started' || url?.searchParams.get('setup') === '1');
   const done = html`<a class="btn btn-green" href="${base}">Done: go to our recipe book</a>`;
   const inviteForm = (inSetup = false) => html`<form method="post" action="${base}/invite" novalidate>
@@ -316,11 +317,11 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     </form>` : html`<p><b>${title}</b></p><p class="note">Only admins can change the family settings.</p>`,
   });
 
-  const leavePanel = html`<section class="panel" aria-labelledby="dlbook-h">
+  const leavePanel = html`<section class="panel quiet" aria-labelledby="dlbook-h">
     <h2 id="dlbook-h">Download our recipes</h2>
     <p>Keep a copy of every recipe in ${title}: a <a href="${base}/download.html" download>readable copy</a> you can open or print, or a <a href="${base}/download.json" download>data file</a>. Photos aren't included.</p>
   </section>
-  <section class="panel" aria-labelledby="leave-h">
+  <section class="panel quiet" aria-labelledby="leave-h">
     <h2 id="leave-h">${admin ? 'Leave or delete' : 'Leave this family'}</h2>
     ${admin && admins === 1 && members.length > 1
       ? html`<p>You're the only admin. Make someone else an admin first, then you can leave.</p>`
@@ -386,16 +387,40 @@ export async function peoplePage(request, env, user, groupId, { url = null, erro
     ${child ? html`<div class="wrap famone">${tellBox(base, tellFlash)}${peoplePanel}</div>` : html`<div class="wrap famgrid">
       <div class="famcol">
         ${bookPanelHtml}
-        ${categoriesPanel(base, me)}
-        ${admin ? areaSettings(base, area || {}, values, areaError) : ''}
+        ${admin ? fold('colour', 'Colour', html`<span class="swdot sw-${me.colour && me.colour !== 'red' ? me.colour : 'red'}" aria-hidden="true"></span>${colourName(me)}`, colourForm(base, me), justDid === 'colour') : ''}
+        ${fold('cats', 'Categories', categoriesSummary(me), categoriesPanel(base, me), /^cat/.test(justDid || ''), admin ? 'Change' : 'Show')}
+        ${admin ? fold('area', 'Local deals', areaSummary(area), areaSettings(base, area || {}, values, areaError, { bare: true }), !!areaError || justDid === 'area') : ''}
+      </div>
+      <div class="famcol">
+        ${peoplePanel}
         ${leavePanel}
       </div>
-      ${peoplePanel}
-    </div>
-    <div class="wrap"><p class="done-row">${done}</p></div>`}`,
+    </div>`}`,
   });
 }
 
+
+// The home page photos page, linked from the Family page.
+async function photosPage(env, user, groupId, url) {
+  const me = await membership(env, groupId, user.id);
+  if (!me || isChild(me)) return null;
+  const photos = await homePhotos(env, groupId);
+  return famPage(env, user, me, {
+    title: 'Home page photos',
+    active: 'family',
+    head: raw('<script src="/family-add.js" defer></script>'),
+    body: photosPageBody(`/family/g/${groupId}`, groupId, me, photos, url.searchParams.get('done')),
+  });
+}
+
+// A folding settings bar on the Family page: closed, it shows the current choice (Jason 3 Dec: the page was too long).
+function fold(id, title, summary, body, open = false, verb = 'Change') {
+  return html`<details class="fold" id="fold-${id}" ${open ? raw('open') : ''}>
+    <summary><span class="ft">${title}</span><span class="fs">${summary}</span><span class="fc">${verb}<span class="sr-only"> ${title.toLowerCase()}</span></span></summary>
+    <div class="foldbody">${body}</div>
+  </details>`;
+}
+const areaSummary = (a) => (a?.area_district ? `${a.area_district} · within ${a.area_miles || 15} miles${a.no_alcohol ? ' · no alcohol' : ''}` : 'Not set yet');
 
 // ---------- family look (same as the demo and the Lewis family site) ----------
 
@@ -814,7 +839,7 @@ export async function postArea(request, env, user, groupId, form) {
   if (error) return peoplePage(request, env, user, groupId, { values: { area: String(form.get('area') || '').slice(0, 8), miles: form.get('miles') }, areaError: error, status: 400, setup });
   await audit(env, user.id, 'family.area', groupId);
   if (setup) return back(`/family/g/${groupId}/people?setup=1&done=area#step-area`);
-  return back(`/family/g/${groupId}/people`, 'area');
+  return back(`/family/g/${groupId}/people?done=area#fold-area`);
 }
 
 export async function postRename(request, env, user, groupId, form) {
@@ -886,6 +911,7 @@ export async function routeFamily(request, env, user, url, path, method, form, n
   }
   if ((m = path.match(new RegExp(`^/family/g/${ID}$`))) && method === 'GET') return familyHomePage(request, env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/people$`))) && method === 'GET') return peoplePage(request, env, user, m[1], { url });
+  if ((m = path.match(new RegExp(`^/family/g/${ID}/photos$`))) && method === 'GET') return photosPage(env, user, m[1], url);
   if ((m = path.match(new RegExp(`^/family/g/${ID}/welcome$`)))) {
     const me = await membership(env, m[1], user.id);
     if (!me) return null;

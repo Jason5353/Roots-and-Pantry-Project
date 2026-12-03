@@ -69,7 +69,7 @@ describe('local deals for a family', () => {
     expect(r.status).toBe(400);
     expect(await r.text()).toContain('recognise ZZ99');
     r = await post(`/family/g/${gid}/area`, { area: 'tf1 2eb', miles: '20', no_alcohol: 'yes' }, cookie);
-    expect(r.headers.get('Location')).toBe(`/family/g/${gid}/people?done=area`);
+    expect(r.headers.get('Location')).toBe(`/family/g/${gid}/people?done=area#fold-area`);
     expect(await env.DB.prepare('SELECT area_district, area_miles, no_alcohol FROM family_groups WHERE id = ?').bind(gid).first())
       .toEqual({ area_district: 'TF1', area_miles: 20, no_alcohol: 1 });
   });

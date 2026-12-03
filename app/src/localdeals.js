@@ -189,15 +189,10 @@ export async function tillPage(request, env, user, groupId, dealId) {
 
 // ---------- family setting: our area ----------
 
-export function areaSettings(base, g, values = {}, error = '', { setup = false, done = false } = {}) {
+export function areaSettings(base, g, values = {}, error = '', { setup = false, done = false, bare = false } = {}) {
   const district = values.area ?? g.area_district ?? '';
   const miles = Number(values.miles ?? g.area_miles ?? 15);
-  return html`<section class="panel" aria-labelledby="area-h">
-    ${setup
-      ? html`<h2 id="area-h"><span class="stepno" aria-hidden="true">2</span> Set your area for local deals ${done ? html`<span class="stepdone">Done ✓</span>` : ''}</h2>
-        <p>So we can show deals from independent food producers near you.</p>`
-      : html`<h2 id="area-h">Local deals</h2>`}
-    <form method="post" action="${base}/area" novalidate>
+  const form = html`<form method="post" action="${base}/area" novalidate>
       ${setup ? raw('<input type="hidden" name="setup" value="1" />') : ''}
       <div class="field${error ? ' has-error' : ''}">
         <label for="area">The first half of your postcode</label>
@@ -211,7 +206,14 @@ export function areaSettings(base, g, values = {}, error = '', { setup = false, 
       </div>
       <div class="check"><input type="checkbox" id="no_alcohol" name="no_alcohol" value="yes" ${g.no_alcohol ? raw('checked') : ''} /><label for="no_alcohol">No alcohol: hide deals on beer, wine and spirits for everyone in the family</label></div>
       <button class="btn btn-ghost" type="submit">Save</button>
-    </form>
+    </form>`;
+  if (bare) return form;
+  return html`<section class="panel" aria-labelledby="area-h">
+    ${setup
+      ? html`<h2 id="area-h"><span class="stepno" aria-hidden="true">2</span> Set your area for local deals ${done ? html`<span class="stepdone">Done ✓</span>` : ''}</h2>
+        <p>So we can show deals from independent food producers near you.</p>`
+      : html`<h2 id="area-h">Local deals</h2>`}
+    ${form}
   </section>`;
 }
 

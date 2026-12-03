@@ -87,11 +87,18 @@ describe('starting a family group', () => {
     const bad = await post(`/family/g/${gid}/area`, { area: 'ZZ99', miles: '15', setup: '1' }, cookie);
     const bt = await bad.text();
     expect(bt).toContain('Set your area for local deals');
-    expect(bt).not.toContain('Our categories');
+    expect(bt).not.toContain('id="fold-cats"');
     // Without setup, the full Family page as before.
     const full = await (await get(`/family/g/${gid}/people`, cookie)).text();
     expect(full).toContain('Make it yours');
-    expect(full).toContain('Our categories');
+    // Settings fold away, showing the current choice; the photos have their own page.
+    expect(full).toContain('id="fold-cats"');
+    expect(full).toContain('id="fold-area"');
+    expect(full).toContain('TF1 · within 15 miles');
+    expect(full).not.toContain('Done: go to our recipe book');
+    const pp = await get(`/family/g/${gid}/photos`, cookie);
+    expect(pp.status).toBe(200);
+    expect(await pp.text()).toContain('Home page photos');
   });
   it('sends signed-out people to sign in, then to start a group', async () => {
     const r = await get('/family');
@@ -119,7 +126,7 @@ describe('starting a family group', () => {
     expect(t).toContain('Invite your family');
     expect(t).toContain('Set your area for local deals');
     expect(t).toContain('Add your first recipe');
-    expect(t).not.toContain('Our categories');
+    expect(t).not.toContain('id="fold-cats"');
     expect(t).not.toContain('Delete this family group');
     expect(t).toContain(`href="/family/g/${gid}">Done: go to our recipe book`);
     // Done leads to the family home, which links back to people and settings.

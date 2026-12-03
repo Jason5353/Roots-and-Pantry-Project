@@ -17,7 +17,7 @@ export async function postColour(env, user, me, groupId, form) {
   if (me.role !== 'admin') return back(`/family/g/${groupId}/people`);
   const c = String(form.get('colour') || '');
   if (COLOURS[c]) await env.DB.prepare('UPDATE family_groups SET colour = ?, updated_at = ? WHERE id = ?').bind(c, now(), groupId).run();
-  return back(`/family/g/${groupId}/people?done=colour#book-h`);
+  return back(`/family/g/${groupId}/people?done=colour#fold-colour`);
 }
 
 // ---------- categories ----------
@@ -40,24 +40,23 @@ export async function postCategory(env, user, me, groupId, form, action) {
   const list = [...catsOf(me)];
   const name = clean(form.get('category'), 30).replace(/\s+/g, ' ');
   if (action === 'add') {
-    if (!name) return back(`${to}?done=catempty#cats-h`);
-    if (list.length >= MAX_CATEGORIES) return back(`${to}?done=catfull#cats-h`);
+    if (!name) return back(`${to}?done=catempty#fold-cats`);
+    if (list.length >= MAX_CATEGORIES) return back(`${to}?done=catfull#fold-cats`);
     if (!list.some((c) => c.toLowerCase() === name.toLowerCase())) list.push(name);
   } else {
     const i = list.indexOf(name);
-    if (i < 0) return back(`${to}#cats-h`);
-    if (list.length === 1) return back(`${to}?done=catlast#cats-h`);
+    if (i < 0) return back(`${to}#fold-cats`);
+    if (list.length === 1) return back(`${to}?done=catlast#fold-cats`);
     list.splice(i, 1);
   }
   await saveCats(env, groupId, list);
-  return back(`${to}?done=cats#cats-h`);
+  return back(`${to}?done=cats#fold-cats`);
 }
 
 export function categoriesPanel(base, me) {
   const admin = me.role === 'admin';
   const list = catsOf(me);
-  return html`<section class="panel" aria-labelledby="cats-h">
-    <h2 id="cats-h">Our categories</h2>
+  return html`<div>
     <p class="pmeta">Used to sort recipes on the home page. Recipes keep their category if you remove one.</p>
     <ul class="catchips">${list.map((c) => html`<li class="chip">${c}${admin ? html`<form method="post" action="${base}/categories/remove" class="inline">
         <input type="hidden" name="category" value="${c}" />
@@ -68,8 +67,9 @@ export function categoriesPanel(base, me) {
       <input id="newcat" name="category" maxlength="30" placeholder="New category, like Christmas" autocomplete="off" />
       <button class="btn btn-red" type="submit">Add</button>
     </form>` : ''}
-  </section>`;
+  </div>`;
 }
+export const categoriesSummary = (me) => ((list) => `${list.length}: ${list.slice(0, 3).join(', ')}${list.length > 3 ? '…' : ''}`)(catsOf(me));
 
 // ---------- personal photos ----------
 // Grown-ups set their own; an admin can set anyone's; for a child, the parent or carer who added them (or an admin).
@@ -137,11 +137,11 @@ export const homePhotoUrl = (groupId, p) => `/family/g/${groupId}/photos/${p.id}
 const captionFrom = (name) => ((c) => c.charAt(0).toUpperCase() + c.slice(1))(clean(String(name || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/^(img|dsc|pxl|photo)\s*\d[\d\s]*$/i, ''), 40));
 
 export async function postHomePhotos(env, user, me, groupId, form) {
-  const to = `/family/g/${groupId}/people`;
+  const to = `/family/g/${groupId}/photos`;
   if (me.role !== 'admin') return back(to);
   const have = (await env.DB.prepare('SELECT COUNT(*) AS n FROM family_photos WHERE group_id = ?').bind(groupId).first()).n;
   const files = form.getAll('photos').filter((f) => f && typeof f === 'object' && f.size).slice(0, Math.min(PER_UPLOAD, MAX_HOME_PHOTOS - have));
-  if (!files.length) return back(`${to}?done=${have >= MAX_HOME_PHOTOS ? 'photosfull' : 'nophotos'}#book-h`);
+  if (!files.length) return back(`${to}?done=${have >= MAX_HOME_PHOTOS ? 'photosfull' : 'nophotos'}#add`);
   let bad = 0;
   for (const f of files) {
     const id = randomId(10);
@@ -151,21 +151,21 @@ export async function postHomePhotos(env, user, me, groupId, form) {
       .bind(id, groupId, saved.key, saved.type, captionFrom(f.name), user.id, now()).run();
   }
   await audit(env, user.id, 'family.home_photos', groupId, { added: files.length - bad });
-  return back(`${to}?done=${bad ? 'photosome' : 'photos'}#book-h`);
+  return back(`${to}?done=${bad ? 'photosome' : 'photos'}#add`);
 }
 
 export async function postHomePhotoAction(env, user, me, groupId, photoId, action, form) {
-  const to = `/family/g/${groupId}/people`;
+  const to = `/family/g/${groupId}/photos`;
   if (me.role !== 'admin') return back(to);
   const p = await env.DB.prepare('SELECT photo_key FROM family_photos WHERE id = ? AND group_id = ?').bind(photoId, groupId).first();
   if (!p) return back(to);
   if (action === 'remove') {
     await env.DB.prepare('DELETE FROM family_photos WHERE id = ?').bind(photoId).run();
     if (env.PHOTOS) await env.PHOTOS.delete(p.photo_key);
-    return back(`${to}?done=photoremoved#book-h`);
+    return back(`${to}?done=photoremoved#grid`);
   }
   await env.DB.prepare('UPDATE family_photos SET caption = ? WHERE id = ?').bind(clean(form.get('caption'), 40), photoId).run();
-  return back(`${to}?done=caption#book-h`);
+  return back(`${to}?done=caption#p-${photoId}`);
 }
 
 export async function homePhoto(env, me, groupId, photoId) {
@@ -174,33 +174,31 @@ export async function homePhoto(env, me, groupId, photoId) {
   return p ? sendPhoto(env, p.photo_key, p.photo_type) : null;
 }
 
-// The "Our family book" panel: name, home page photos and colour.
+// The "Our family book" panel on the Family page: the name, then a row of home page photos that
+// links to the photos page (Jason 3 Dec: the full grid made the page far too long).
 export function bookPanel(base, groupId, me, photos, { nameForm }) {
   const admin = me.role === 'admin';
-  const current = me.colour && COLOURS[me.colour] ? me.colour : 'red';
+  const newest = [...photos].sort((a, b) => b.created_at - a.created_at);
+  const extra = photos.length - 3;
   return html`<section class="panel" aria-labelledby="book-h">
     <h2 id="book-h">Our family book</h2>
     ${nameForm}
-    <h3 class="label">Home page photos</h3>
-    ${photos.length ? html`<ul class="coverpick">${photos.map((p) => html`<li>
-      <figure class="snap"><img src="${homePhotoUrl(groupId, p)}" alt="${p.caption || 'Family photo'}" loading="lazy" /><figcaption>${p.caption}</figcaption></figure>
-      ${admin ? html`<details class="pact"><summary class="btn btn-ghost btn-sm">Edit<span class="sr-only"> photo ${p.caption}</span></summary><div class="pactbody">
-        <form method="post" action="${base}/photos/${p.id}" novalidate>
-          <label for="cap-${p.id}">Caption</label>
-          <input id="cap-${p.id}" name="caption" maxlength="40" value="${p.caption}" autocomplete="off" />
-          <button class="btn btn-green btn-sm" type="submit">Save caption</button>
-        </form>
-        <form method="post" action="${base}/photos/${p.id}/remove"><button class="btn btn-ghost btn-sm btn-del" type="submit">Remove photo</button></form>
-      </div></details>` : ''}
-    </li>`)}</ul>` : html`<p class="pmeta">No photos yet. ${admin ? 'Add a few of your family cooking and eating together: they go on your home page.' : 'An admin can add some.'}</p>`}
-    ${admin && photos.length < MAX_HOME_PHOTOS ? html`<form method="post" action="${base}/photos" enctype="multipart/form-data" class="uploadbox" novalidate>
-      <label for="homephotos">+ Upload family photos <span class="opt">(up to ${PER_UPLOAD} at a time)</span></label>
-      <input id="homephotos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple data-shrink="1600" />
-      <button class="btn btn-ghost btn-sm" type="submit">Upload</button>
-    </form>` : ''}
-    <p class="pmeta">Photos are shrunk and location details are removed. Only your family can see them.</p>
-    <h3 class="label">Colour</h3>
-    ${admin ? html`<form method="post" action="${base}/colour" class="swatchform">
+    <div class="photosum">
+      <div class="photosum-head"><h3 class="label">Home page photos</h3>
+        <span class="pmeta">${photos.length ? `${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}${photos.length > 4 ? ' · the top four take turns' : ''}` : 'None yet'}</span></div>
+      ${photos.length ? html`<ul class="photorow">${newest.slice(0, extra > 1 ? 3 : 4).map((p) => html`<li><figure class="snap"><img src="${homePhotoUrl(groupId, p)}" alt="${p.caption || 'Family photo'}" loading="lazy" /><figcaption>${p.caption}</figcaption></figure></li>`)}
+        ${extra > 1 ? html`<li><a class="photomore" href="${base}/photos">+${extra} more</a></li>` : ''}</ul>`
+        : html`<p class="pmeta">${admin ? 'Add a few of your family cooking and eating together: they go on your home page.' : 'An admin can add some.'}</p>`}
+      <p class="btnrow">${photos.length ? html`<a class="btn ${admin ? 'btn-red' : 'btn-ghost'}" href="${base}/photos">${admin ? 'Manage photos' : 'See all photos'}</a>` : ''}
+        ${admin && photos.length < MAX_HOME_PHOTOS ? html`<a class="btn btn-ghost" href="${base}/photos#add">+ Add photos</a>` : ''}</p>
+    </div>
+  </section>`;
+}
+
+// Colour picker, shown inside the Colour fold on the Family page (admins only).
+export function colourForm(base, me) {
+  const current = me.colour && COLOURS[me.colour] ? me.colour : 'red';
+  return html`<form method="post" action="${base}/colour" class="swatchform">
       <fieldset><legend class="sr-only">Colour of your family book</legend>
         <div class="swatches">${Object.entries(COLOURS).map(([k, label]) => html`<span class="sw">
           <input type="radio" id="col-${k}" name="colour" value="${k}" ${k === current ? raw('checked') : ''} />
@@ -208,8 +206,48 @@ export function bookPanel(base, groupId, me, photos, { nameForm }) {
         </span>`)}</div>
       </fieldset>
       <button class="btn btn-ghost btn-sm" type="submit">Save colour</button>
-    </form>` : html`<p>${COLOURS[current]}</p>`}
-  </section>`;
+    </form>`;
+}
+export const colourName = (me) => COLOURS[me.colour && COLOURS[me.colour] ? me.colour : 'red'];
+
+// The home page photos page (/family/g/:id/photos): upload, captions and removing. Everyone in the family
+// can look; only admins change them.
+export function photosPageBody(base, groupId, me, photos, done) {
+  const admin = me.role === 'admin';
+  const flash = {
+    photos: 'Photos added to your home page.',
+    photosome: "Some photos were added. Others weren't photos we can use, or were over 10 MB.",
+    nophotos: 'Choose one or more photos first.',
+    photosfull: `You have the most home page photos we keep (${MAX_HOME_PHOTOS}). Remove one to add another.`,
+    photoremoved: 'Photo removed.',
+    caption: 'Caption saved.',
+  }[done];
+  const newest = [...photos].sort((a, b) => b.created_at - a.created_at);
+  return html`<div class="wrap pagehead">
+      <p><a href="${base}/people">← Back to Family</a></p>
+      ${flash ? html`<div class="flash" role="status">${flash}</div>` : ''}
+      <h1>Home page photos</h1>
+      <p class="sub">${photos.length ? `${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}. ` : ''}Four show at the top of your home page${photos.length > 4 ? ' and take turns' : ''}; with three or more, they also roll past in "More from our kitchen". Only your family can see them.</p>
+    </div>
+    <div class="wrap">
+      ${admin && photos.length < MAX_HOME_PHOTOS ? html`<form method="post" action="${base}/photos" enctype="multipart/form-data" class="uploadbox wide" id="add" novalidate>
+        <label for="homephotos">Add photos <span class="opt">(up to ${PER_UPLOAD} at a time)</span></label>
+        <p class="pmeta">They're shrunk and location details are removed.</p>
+        <input id="homephotos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple data-shrink="1600" />
+        <button class="btn btn-red" type="submit">Upload</button>
+      </form>` : ''}
+      ${photos.length ? html`<ul class="coverpick big" id="grid">${newest.map((p) => html`<li id="p-${p.id}">
+        <figure class="snap"><img src="${homePhotoUrl(groupId, p)}" alt="${p.caption || 'Family photo'}" loading="lazy" /><figcaption>${p.caption}</figcaption></figure>
+        ${admin ? html`<details class="pact"><summary class="btn btn-ghost btn-sm">Edit<span class="sr-only"> photo ${p.caption}</span></summary><div class="pactbody">
+          <form method="post" action="${base}/photos/${p.id}" novalidate>
+            <label for="cap-${p.id}">Caption</label>
+            <input id="cap-${p.id}" name="caption" maxlength="40" value="${p.caption}" autocomplete="off" />
+            <button class="btn btn-green btn-sm" type="submit">Save caption</button>
+          </form>
+          <form method="post" action="${base}/photos/${p.id}/remove"><button class="btn btn-ghost btn-sm btn-del" type="submit">Remove photo</button></form>
+        </div></details>` : ''}
+      </li>`)}</ul>` : html`<p class="pmeta">No photos yet.</p>`}
+    </div>`;
 }
 
 // Photos (or a child's picture) for drawing people's round avatars on cards, chips and recipe pages.
