@@ -2,7 +2,7 @@
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource/caveat/700.css';
 import '../styles/site.css';
-import { site } from '../data/site.js';
+import { site, familyStart } from '../data/site.js';
 
 interface Props { title?: string; description?: string; active?: string }
 const {
@@ -52,7 +52,7 @@ const year = new Date().getFullYear();
           <a href={href} aria-current={active === key ? 'page' : undefined}>{label}</a>
         ))}
       </nav>
-      <a class="btn btn-red head-cta" href="/#start">Get started</a>
+      <a class="btn btn-red head-cta" href={site.familyOpen ? familyStart : '/#start'}>Get started</a>
       <details class="menu">
         <summary>Menu</summary>
         <nav aria-label="Main (mobile)">
