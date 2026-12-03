@@ -50,6 +50,9 @@ describe('Admin → Families', () => {
     expect(d).toContain('Email the admins');
     const seen = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'admin.family_viewed' AND target = ?").bind(gid).first();
     expect(seen.n).toBe(1);
+    expect(d).not.toContain('opened this family');
+    const again = await get(`/admin/families/${gid}`, owner).then((r) => r.text());
+    expect(again).toContain('Last opened before now by');
 
     const areas = await get('/admin/families/areas', owner);
     expect(areas.status).toBe(200);

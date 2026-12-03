@@ -225,12 +225,15 @@ export async function familyDetail(request, env, user, id, url, { errors = [], v
   const f = await familyRow(env, id);
   if (!f) return null;
   if (request.method === 'GET') await audit(env, user.id, 'admin.family_viewed', id);
-  const [admins, invites, place, activity] = await Promise.all([
+  const [admins, invites, place, activity, lastView] = await Promise.all([
     adminsOf(env, id),
     env.DB.prepare('SELECT COUNT(*) AS n FROM family_invites WHERE group_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?').bind(id, now()).first(),
     f.area_district ? env.DB.prepare('SELECT town, area FROM postcode_districts WHERE outcode = ?').bind(f.area_district).first() : null,
     env.DB.prepare(`SELECT a.action, a.created_at, a.detail, u.display_name, u.email FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
-      WHERE a.target = ? AND a.action LIKE 'admin.family_%' ORDER BY a.id DESC LIMIT 12`).bind(id).all().then((r) => r.results),
+      WHERE a.target = ? AND a.action LIKE 'admin.family_%' AND a.action != 'admin.family_viewed' ORDER BY a.id DESC LIMIT 12`).bind(id).all().then((r) => r.results),
+    // The latest open before this one (this visit is already logged, so skip it on a GET).
+    env.DB.prepare(`SELECT a.created_at, u.display_name, u.email FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
+      WHERE a.target = ? AND a.action = 'admin.family_viewed' ORDER BY a.id DESC LIMIT 1 OFFSET ?`).bind(id, request.method === 'GET' ? 1 : 0).first(),
   ]);
   const err = (k) => errors.find((e) => e.field === k)?.msg;
   const flash = { emailed: 'Email sent to the admins.', paused: 'Family paused. The admins have been emailed.', reinstated: 'Family reinstated. The admins have been emailed.' }[url?.searchParams.get('done')];
@@ -264,8 +267,8 @@ export async function familyDetail(request, env, user, id, url, { errors = [], v
           </section>
           <section class="panel quiet" aria-labelledby="act-h">
             <h2 id="act-h">Staff activity on this family</h2>
-            ${activity.length ? html`<ul class="plain">${activity.map((a) => html`<li>${fmtTime(a.created_at)} · ${a.display_name || a.email || 'Staff'} ${ACTIONS[a.action] || a.action}${subject(a) ? html`: “${subject(a)}”` : ''}</li>`)}</ul>` : html`<p>None yet.</p>`}
-            <p class="note">Also in the audit log.</p>
+            ${activity.length ? html`<ul class="plain">${activity.map((a) => html`<li>${fmtTime(a.created_at)} · ${a.display_name || a.email || 'Staff'} ${ACTIONS[a.action] || a.action}${subject(a) ? html`: “${subject(a)}”` : ''}</li>`)}</ul>` : html`<p>No emails, pauses or other actions yet.</p>`}
+            <p class="note">${lastView ? `Last opened before now by ${lastView.display_name || lastView.email || 'staff'}, ${fmtTime(lastView.created_at)}. ` : ''}Every time staff open this page is in the audit log.</p>
           </section>
         </div>
         <div>
