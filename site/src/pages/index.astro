@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { site, mail, contact } from '../data/site.js';
+import { site, mail, contact, familyStart } from '../data/site.js';
 ---
 <Layout>
   <section class="hero">
@@ -10,10 +10,13 @@ import { site, mail, contact } from '../data/site.js';
         <h1>Your family's recipes. <span class="l2">Your local producers.</span></h1>
         <p class="lead">Keep the family cookbook in one private place, and get exclusive deals from independent food producers near you.</p>
         <div class="btns" id="start">
-          <a class="btn btn-red" href={site.demo}>Try the demo</a>
-          <a class="btn btn-ghost" href="/for-producers/">I'm a food producer</a>
+          {site.familyOpen
+            ? <><a class="btn btn-red" href={familyStart}>Start your family book</a><a class="btn btn-ghost" href={site.demo}>Try the demo</a></>
+            : <><a class="btn btn-red" href={site.demo}>Try the demo</a><a class="btn btn-ghost" href="/for-producers/">I'm a food producer</a></>}
         </div>
-        <p class="note">Family sign-up opens soon. Local producers can <a href="/for-producers/">join now</a>.</p>
+        {site.familyOpen
+          ? <p class="note">Free for every family. Food producer? <a href="/for-producers/">List your business</a>.</p>
+          : <p class="note">Family sign-up opens soon. Local producers can <a href="/for-producers/">join now</a>.</p>}
       </div>
       <div class="collage" aria-hidden="true">
         <figure class="snap s1"><img src="/img/sunday-roast.webp" alt="" width="1000" height="558" loading="eager" /><figcaption>Sunday roast</figcaption></figure>

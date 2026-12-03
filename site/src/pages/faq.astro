@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { site } from '../data/site.js';
+import { site, familyStart } from '../data/site.js';
 ---
 <Layout title="FAQ" active="faq" description="Answers to common questions about Roots & Pantry for families and producers.">
   <div class="wrap pagehead">
@@ -28,7 +28,7 @@ import { site } from '../data/site.js';
       <dt>Is it easy to use for older or disabled family members?</dt>
       <dd>We're building to the WCAG 2.2 AA accessibility standard, with an easy mode for bigger text and simpler screens. See our <a href="/accessibility/">accessibility statement</a>.</dd>
       <dt>When can we sign up?</dt>
-      <dd>Family sign-up opens soon. In the meantime, <a href={site.demo}>try the demo</a>.</dd>
+      <dd>{site.familyOpen ? <>Now. <a href={familyStart}>Start your family book</a>: sign in with your email, name your family and invite everyone. Or <a href={site.demo}>try the demo</a> first.</> : <>Family sign-up opens soon. In the meantime, <a href={site.demo}>try the demo</a>.</>}</dd>
     </dl>
     <h2>For producers</h2>
     <dl class="faq">

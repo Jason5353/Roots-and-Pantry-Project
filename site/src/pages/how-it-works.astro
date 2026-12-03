@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { site } from '../data/site.js';
+import { site, familyStart } from '../data/site.js';
 ---
 <Layout title="How it works" active="how" description="How Roots & Pantry works for families and for local food producers.">
   <div class="wrap pagehead">
@@ -40,7 +40,7 @@ import { site } from '../data/site.js';
         <li><h3>Add your recipes</h3><p>Paste a link from any recipe website, type in a handwritten recipe, or share straight from your phone. Each recipe keeps a credit to where it came from.</p></li>
         <li><h3>Cook, shop and save</h3><p>Scale servings, build a shared shopping list, and see deals from local producers next to matching ingredients.</p></li>
       </ol>
-      <p class="mt"><a class="btn btn-red" href={site.demo}>Try the demo family</a></p>
+      <p class="mt">{site.familyOpen && <a class="btn btn-red" href={familyStart}>Start your family book</a>} <a class={site.familyOpen ? 'btn btn-ghost' : 'btn btn-red'} href={site.demo}>Try the demo family</a></p>
     </div>
   </section>
 
